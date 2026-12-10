@@ -47,6 +47,10 @@ File `~/.config/voiceover-stremio/config.toml` (tuỳ chọn; thiếu khoá thì
 - **Không có tiếng**: `curl 127.0.0.1:47811/health` phải trả `{"ok": true, ...}`. Nếu không, chạy `voiceover-companion serve -v` xem log. `engine: loading` nghĩa là model đang nạp.
 - **Bluetooth lệch**: chỉnh bằng `Ctrl+Alt+[` / `]`.
 - **Cổng bận**: đổi `port` trong config (và preference `port` của plugin).
+- **Xoá cache âm thanh**: `rm -rf ~/Library/Caches/VoiceOverStremio` (khoảng 50–100 MB mỗi phim; tự tạo lại khi xem).
+
+## Giới hạn
+- Chỉ hỗ trợ một cửa sổ IINA tại một thời điểm: hai cửa sổ dùng chung một phiên companion nên sẽ tranh nhau.
 
 ## Phát triển
 ```bash
