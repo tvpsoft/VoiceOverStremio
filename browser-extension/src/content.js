@@ -35,6 +35,13 @@
   var inFlight = false;
   var lastPos = 0;
   var offlineShown = false;
+  // Another tab may own the voice-over. This tab takes it back only when the user starts
+  // playback here (or loads a new video), never continuously: two playing tabs would
+  // otherwise restart the session back and forth and the voice would never speak.
+  var claim = true;
+  document.addEventListener("play", function (ev) {
+    if (ev.target && ev.target.tagName === "VIDEO") claim = true;
+  }, true);
 
   function api(msg) {
     return new Promise(function (resolve) {
@@ -164,7 +171,7 @@
       var r = await api({ kind: "state", body: body });
       if (!r.ok) {
         setDuck(false);
-        if (r.needSession) await startSession();
+        if (r.needSession && claim) { claim = false; await startSession(); }
         else if (r.error === "offline") sessionOk = false;
         return;
       }
@@ -204,6 +211,7 @@
     subs = { videoId: m.videoId, title: m.title, url: m.url, cues: m.cues, source: m.label || "YouTube" };
     sessionOk = false;
     lastSessionTry = 0;
+    claim = true;
     startSession();
   });
 
