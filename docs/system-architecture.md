@@ -14,6 +14,14 @@ Stremio --(URL phim)--> IINA + plugin JS --HTTP 127.0.0.1:47811--> companion (Py
 - Đóng file: `POST /stop`. Companion lỗi: một OSD, phim vẫn chạy.
 - Phím: `Ctrl+Alt+v` bật/tắt, `Ctrl+Alt+[` / `]` chỉnh độ lệch +-50 ms.
 
+## Tiện ích trình duyệt (YouTube)
+
+`browser-extension/src`, Manifest V3, chung cho Chrome và Firefox ≥128.
+- `page.js` (world MAIN, document_start): móc `XMLHttpRequest.open`/`fetch` để nhớ URL `/api/timedtext` trình phát YouTube gọi (có token `pot`); chọn track bằng `lib.pickTrack` (vi người dịch → vi tự động → bản dịch `tlang=vi` của track người làm, ưu tiên en → track asr dịch); gọi `player.setOption("captions","track",…)` để trình phát tự tải phụ đề (và hiện tiếng Việt trên video), rồi tải lại URL đó với `lang/kind/tlang` mới, `fmt=json3` → cues. Bỏ qua lúc `ad-showing`. Theo dõi `yt-navigate-finish` cho điều hướng SPA.
+- `content.js` (isolated): nhận cues qua `postMessage`, gửi `/session {url,title,cues,source}`, rồi `/state` mỗi 250 ms (quảng cáo ⇒ `paused:true`, giữ vị trí cũ). Giảm tiếng bằng Web Audio `GainNode` (dự phòng: `video.volume`). Thông báo `osd` hiện góc video.
+- `background.js`: chỉ nó gọi `http://127.0.0.1:47811` (host permission). Một tab giữ phiên; tab khác bấm phát ⇒ `needSession` ⇒ giành phiên. Đóng tab ⇒ `/stop`.
+- Server: `/session` có `cues` ⇒ `Session.start_with_cues` (không tìm OpenSubtitles); `/session` bắt buộc `Content-Type: application/json` để trang web lạ không gửi chữ vào đọc được.
+
 ## Companion
 - Server bind trước, nạp engine ở thread nền (`/health` trả `engine: loading` rồi tên engine).
 - Luồng phim: tên file -> (guessit) tên/năm/mùa/tập -> Cinemeta IMDB id -> addon OpenSubtitles (`vie`) -> chọn bản gần tên release nhất -> làm sạch -> lịch câu.

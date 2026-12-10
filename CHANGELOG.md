@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 — 2026-12-10
+
+- **YouTube in Chrome and Firefox**: browser extension `browser-extension/` reads YouTube's Vietnamese subtitles, or YouTube's auto-translation to Vietnamese, with the same voice and ducking; skips ads, follows in-page navigation, one tab at a time. / Thuyết minh video YouTube trên Chrome và Firefox.
+- `/session` accepts `cues` from the player and requires a JSON content type.
+- TED-style "Translator:/Reviewer:" credit lines are not read.
+
 ## 0.2.0 — 2026-12-10
 
 - One-line installer `scripts/bootstrap.sh` (installs missing tools, downloads, installs, updates). / Lệnh cài một dòng.

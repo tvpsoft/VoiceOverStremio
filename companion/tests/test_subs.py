@@ -97,3 +97,8 @@ def test_dialogue_starting_with_phim_kept():
 def test_dash_prefixed_credit_dropped():
     assert clean_text("- Phụ đề: x") is None
     assert clean_text("- Anh à?\n- Dịch: abc") == "Anh à?"
+
+
+def test_ted_translator_credits_are_dropped():
+    from voiceover.subs.clean import clean_text
+    assert clean_text("Translator: Hồng Khánh Lê\nReviewer: Thuc Huan Ha") is None

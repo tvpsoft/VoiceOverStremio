@@ -1,0 +1,124 @@
+// Runs in YouTube's own page (world: MAIN) so it can use the player API and see the player's
+// caption requests. It finds the Vietnamese (or translated-to-Vietnamese) subtitle of the
+// current video and hands it to content.js with window.postMessage. No network beyond
+// youtube.com from here.
+(function () {
+  "use strict";
+  if (window.__voiceOverPage) return;
+  window.__voiceOverPage = true;
+
+  var lib = window.VoiceOverLib;
+  var TAG = "voiceover-stremio";
+  var captured = {}; // videoId -> latest timedtext URL the player requested (has its token)
+
+  function note(url) {
+    try {
+      var s = String(url);
+      if (s.indexOf("/api/timedtext") === -1) return;
+      var v = lib.videoIdOf(s);
+      if (v) captured[v] = new URL(s, location.href).toString();
+    } catch (e) { /* ignore */ }
+  }
+
+  // The player loads captions with XHR (and sometimes fetch): remember those URLs.
+  var open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    note(url);
+    return open.apply(this, arguments);
+  };
+  var origFetch = window.fetch;
+  window.fetch = function (input) {
+    note(input && input.url ? input.url : input);
+    return origFetch.apply(this, arguments);
+  };
+
+  function send(msg) {
+    msg.source = TAG;
+    window.postMessage(msg, location.origin);
+  }
+
+  function player() { return document.getElementById("movie_player"); }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function isAd(p) { return !!(p && p.classList && p.classList.contains("ad-showing")); }
+
+  async function waitFor(fn, timeoutMs, stepMs) {
+    var end = Date.now() + timeoutMs;
+    for (;;) {
+      var v = fn();
+      if (v) return v;
+      if (Date.now() > end) return null;
+      await sleep(stepMs || 250);
+    }
+  }
+
+  var showCaptions = true; // set by content.js from the extension's settings
+  var loading = ""; // video id being loaded
+  var done = ""; // video id already handed over
+
+  async function load(videoId) {
+    if (!videoId || loading === videoId || done === videoId) return;
+    loading = videoId;
+    try {
+      var p = await waitFor(function () {
+        var q = player();
+        return q && q.getPlayerResponse && !isAd(q) && q.getVideoData && q.getVideoData().video_id === videoId ? q : null;
+      }, 120000, 500);
+      if (!p || currentId() !== videoId) return;
+      var pr = p.getPlayerResponse() || {};
+      var title = (pr.videoDetails && pr.videoDetails.title) || document.title.replace(/ - YouTube$/, "");
+      var list = (pr.captions && pr.captions.playerCaptionsTracklistRenderer) || {};
+      var c = lib.pickTrack(list.captionTracks, list.translationLanguages);
+      if (!c) {
+        send({ type: "subs", videoId: videoId, title: title, url: location.href, cues: [], error: "none" });
+        done = videoId;
+        return;
+      }
+      var before = p.getOption && p.getOption("captions", "track");
+      var wasOn = !!(before && before.languageCode);
+      // Asking the player for the subtitle makes it request it with its token, which we reuse.
+      if (p.loadModule) p.loadModule("captions");
+      p.setOption("captions", "track", lib.displayTrack(c));
+      var url = await waitFor(function () { return captured[videoId]; }, 15000, 200);
+      if (!url) {
+        send({ type: "subs", videoId: videoId, title: title, url: location.href, cues: [], error: "blocked" });
+        done = videoId;
+        return;
+      }
+      var r = await origFetch(lib.timedtextUrl(url, c), { credentials: "include" });
+      var body = r.ok ? await r.text() : "";
+      var cues = body ? lib.json3ToCues(JSON.parse(body)) : [];
+      if (!showCaptions && !wasOn) p.setOption("captions", "track", {});
+      if (currentId() !== videoId) return;
+      done = videoId;
+      send({ type: "subs", videoId: videoId, title: title, url: location.href, cues: cues,
+             label: lib.sourceLabel(c), error: cues.length ? "" : "empty" });
+    } catch (e) {
+      send({ type: "subs", videoId: videoId, title: "", url: location.href, cues: [], error: String(e) });
+    } finally {
+      if (loading === videoId) loading = "";
+    }
+  }
+
+  function currentId() {
+    if (location.pathname === "/watch") return new URLSearchParams(location.search).get("v") || "";
+    var m = location.pathname.match(/^\/(?:shorts|live)\/([\w-]{6,})/);
+    return m ? m[1] : "";
+  }
+
+  function check() {
+    var id = currentId();
+    if (id !== done && id !== loading) {
+      if (!id) done = "";
+      if (id) load(id);
+    }
+  }
+
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window || !ev.data || ev.data.source !== TAG + "-content") return;
+    if (ev.data.type === "settings") showCaptions = ev.data.showCaptions !== false;
+    if (ev.data.type === "reload") { done = ""; check(); }
+  });
+  document.addEventListener("yt-navigate-finish", check);
+  setInterval(check, 1000);
+})();

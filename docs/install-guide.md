@@ -97,6 +97,10 @@ open ~/VoiceOverStremio/build/VoiceOver.iinaplugin-*.iinaplgz
 
 **The first time** is slower: the program downloads the VieNeu voice from the Internet, which can take a few minutes. Lines spoken during that time are not read. After that, the voice loads in a few seconds.
 
+## Step 8 (optional). YouTube in Chrome or Firefox
+
+In Chrome: open `chrome://extensions`, switch on **Developer mode** (top right), click **Load unpacked** and choose the folder `VoiceOverStremio/browser-extension/src` in your home folder. Then open any YouTube video: a notice in its corner says which subtitle is read, and the voice-over starts. Firefox: see the README.
+
 ## Everyday use
 
 You do not need Terminal any more. Press Play in Stremio as usual; the plugin starts the voice program by itself.

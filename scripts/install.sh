@@ -43,6 +43,9 @@ else
   echo "Bấm đúp file đó để cài vào IINA (hoặc: open \"$PKG\")."
 fi
 
+echo "==> Đóng gói tiện ích YouTube"
+EXT_ZIP="$("$ROOT/scripts/build-extension.sh")" && echo "Đã tạo: $EXT_ZIP" || true
+
 echo "==> Tạo app thanh menu"
 APP_PATH="$("$ROOT/scripts/make-app.sh")"
 echo "Đã tạo: $APP_PATH"
@@ -56,4 +59,6 @@ Xong. Bước tiếp:
   3. Lần chạy đầu companion tải model VieNeu (~30 s); sau đó xem phim bình thường.
   4. Biểu tượng VoiceOver Stremio đã có trên thanh menu; bật "Mở cùng máy Mac" trong menu đó
      để nó tự chạy khi đăng nhập.
+  5. YouTube trên Chrome: mở chrome://extensions, bật "Developer mode", bấm "Load unpacked" và
+     chọn thư mục browser-extension/src trong thư mục dự án. (Firefox: xem README.)
 MSG

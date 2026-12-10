@@ -1,0 +1,65 @@
+// Background (service worker in Chrome, event page in Firefox): the only part that talks to
+// the companion on 127.0.0.1. One tab at a time owns the voice-over session.
+"use strict";
+
+var BASE = "http://127.0.0.1:47811";
+var TIMEOUT_MS = 2500;
+var activeTab = null;
+
+async function call(path, body) {
+  var ctl = new AbortController();
+  var timer = setTimeout(function () { ctl.abort(); }, TIMEOUT_MS);
+  try {
+    var r = await fetch(BASE + path, body === undefined ? { signal: ctl.signal } : {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: ctl.signal,
+    });
+    var data = await r.json().catch(function () { return {}; });
+    return r.ok ? { ok: true, data: data } : { ok: false, error: "http " + r.status, data: data };
+  } catch (e) {
+    return { ok: false, error: "offline" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function handle(msg, sender) {
+  var tab = sender.tab ? sender.tab.id : null;
+  switch (msg && msg.kind) {
+    case "session": {
+      var r = await call("/session", msg.body);
+      if (!r.ok) return r;
+      activeTab = tab;
+      var h = await call("/health");
+      return { ok: true, duck_ratio: h.ok ? h.data.duck_ratio : undefined };
+    }
+    case "state":
+      if (tab !== activeTab) {
+        // Another tab owns the voice; a tab that starts playing takes it over.
+        return msg.body && msg.body.paused ? { ok: false, inactive: true } : { ok: false, needSession: true };
+      }
+      return call("/state", msg.body);
+    case "stop":
+      if (tab !== activeTab) return { ok: true };
+      activeTab = null;
+      return call("/stop", {});
+    case "health":
+      return call("/health");
+    default:
+      return { ok: false, error: "unknown" };
+  }
+}
+
+chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
+  handle(msg, sender).then(reply, function (e) { reply({ ok: false, error: String(e) }); });
+  return true; // reply asynchronously
+});
+
+chrome.tabs.onRemoved.addListener(function (tabId) {
+  if (tabId === activeTab) {
+    activeTab = null;
+    call("/stop", {});
+  }
+});

@@ -20,6 +20,7 @@ VoiceOver Stremio reads Vietnamese subtitles aloud as a voice-over, the way Viet
 - Lowers the film's sound while the voice speaks, then brings it back. IINA's volume control is left alone.
 - If a line's voice is not ready in time, that line is skipped instead of drifting out of sync.
 - If the helper program stops, the film keeps playing normally.
+- Also works for **YouTube in Chrome or Firefox**, with YouTube's auto-translation to Vietnamese when a video has no Vietnamese subtitles.
 
 > This is an independent hobby project. It is not affiliated with Stremio, IINA, OpenSubtitles or VieNeu-TTS.
 
@@ -41,6 +42,7 @@ Never used Terminal? The **[beginner's install guide](docs/install-guide.md)** g
 
 There are two parts:
 
+- **Browser extension** (`browser-extension/`). The same role for YouTube in Chrome and Firefox: it reads YouTube's Vietnamese (or auto-translated) subtitles and sends them with the playback position.
 - **IINA plugin** (`iina-plugin/`). It tells the companion what is playing and where playback is. It loads the subtitle track and lowers the film's sound while the voice speaks.
 - **Companion** (`companion/`). A local Python service. It identifies the film, downloads the subtitles, synthesizes and caches the speech, and plays it on your current audio output.
 
@@ -105,6 +107,25 @@ To run the companion in a terminal instead (quit the app first):
 voiceover-companion serve -v
 ```
 
+## YouTube in Chrome or Firefox
+
+The same voice-over works for YouTube videos in the browser, through the **VoiceOver Stremio for YouTube** extension (`browser-extension/`). It needs the menu bar app running, like the IINA plugin.
+
+- It uses the video's Vietnamese subtitles. When a video has none, it uses YouTube's own **auto-translation to Vietnamese** of its English (or other) subtitles, so most videos with subtitles can be read.
+- The Vietnamese subtitles also show on the video (switch this off in the extension's pop-up).
+- The video's sound is lowered while the voice speaks. Ads are skipped: the voice waits for the video.
+- The extension's pop-up turns the voice-over on or off. The voice is chosen in the menu bar app.
+
+**Chrome** (or Edge, Brave, Arc):
+
+1. Open `chrome://extensions` and switch on **Developer mode** (top right).
+2. Click **Load unpacked** and choose the `browser-extension/src` folder in the project (`~/VoiceOverStremio/browser-extension/src` after the quick install).
+3. Open a YouTube video. A notice in the corner of the video shows which subtitle is read.
+
+**Firefox** (128 or later): open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and choose `browser-extension/src/manifest.json`. Firefox removes temporary add-ons when it quits; to keep it, sign `build/voiceover-youtube-<version>.zip` as an unlisted add-on on [addons.mozilla.org](https://addons.mozilla.org/developers/).
+
+The extension only talks to `127.0.0.1:47811` on your Mac; the subtitles come from YouTube itself.
+
 ## Configuration
 
 **Voice:** IINA → Settings → Plugins → VoiceOver Stremio → **Preferences** lists the 25 VieNeu voices. A new choice applies to the upcoming lines without reopening the film.
@@ -135,15 +156,17 @@ The settings file is optional: `~/.config/voiceover-stremio/config.toml`. Any ke
 ## Known limits
 
 - One IINA window at a time: two windows share one companion session.
-- Only Vietnamese subtitles are read; there is no translation.
+- Films in IINA: only Vietnamese subtitles are read; there is no translation. YouTube uses its own auto-translation.
+- YouTube: one tab at a time has the voice-over (the tab that plays last takes it).
 - More in [docs/project-roadmap.md](docs/project-roadmap.md).
 
 ## Development
 
 ```bash
 cd companion && uv run pytest -q
-node --test iina-plugin/test/lib.test.js iina-plugin/test/main.test.js
+node --test iina-plugin/test/lib.test.js iina-plugin/test/main.test.js browser-extension/test/lib.test.js
 scripts/build-plugin.sh
+scripts/build-extension.sh
 ```
 
 - Design: [docs/superpowers/specs/2026-12-10-voiceover-stremio-design.md](docs/superpowers/specs/2026-12-10-voiceover-stremio-design.md)

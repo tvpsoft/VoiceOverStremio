@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from voiceover.clock import PlaybackState
+from voiceover.subs.parse import Cue
 
 log = logging.getLogger(__name__)
 
@@ -70,9 +71,19 @@ class _Handler(BaseHTTPRequestHandler):
             raise BadRequest("body must be a JSON object")
         return body
 
+    def _is_json(self) -> bool:
+        ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        return ctype == "application/json"
+
     def _dispatch(self, method: str) -> None:
-        if method == "POST" and self.path.split("?", 1)[0] == "/shutdown":
+        path = self.path.split("?", 1)[0]
+        if method == "POST" and path == "/shutdown":
             self._shutdown()
+            return
+        if method == "POST" and path == "/session" and not self._is_json():
+            # A web page cannot send JSON cross-origin without a preflight (never answered here),
+            # so no site can start a session or feed text to be read aloud.
+            self._send(415, {"ok": False, "error": "Content-Type must be application/json"})
             return
         try:
             route = self.server.routes.get((method, self.path.split("?", 1)[0]))
@@ -97,8 +108,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _shutdown(self) -> None:
         # JSON content type only: a web page cannot send it cross-origin without a preflight,
         # which this server never answers, so a browser tab cannot stop the companion.
-        ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
-        if ctype != "application/json":
+        if not self._is_json():
             self._send(415, {"ok": False, "error": "Content-Type must be application/json"})
             return
         self._send(200, {"ok": True})
@@ -123,11 +133,33 @@ def _health_with_mode(server: "CompanionServer", payload: dict[str, Any]) -> dic
     return payload
 
 
+MAX_CUES = 20000
+
+
+def _cues(raw: Any) -> list[Cue]:
+    if not isinstance(raw, list) or len(raw) > MAX_CUES:
+        raise BadRequest(f"cues must be a list of at most {MAX_CUES}")
+    out: list[tuple[float, float, str]] = []
+    for c in raw:
+        if not isinstance(c, dict):
+            raise BadRequest("each cue must be an object")
+        start, end, text = _num(c, "start"), _num(c, "end"), c["text"]
+        if not isinstance(text, str):
+            raise BadRequest("cue text must be a string")
+        out.append((start, max(start, end), text))
+    out.sort(key=lambda c: c[0])
+    return [Cue(i, s, e, t) for i, (s, e, t) in enumerate(out)]
+
+
 def _session(session: Any, body: dict[str, Any]) -> dict[str, Any]:
     url = body["url"]
     if not isinstance(url, str) or not url:
         raise BadRequest("url must be a non-empty string")
-    session.start(url, _opt_str(body, "title"))
+    title = _opt_str(body, "title")
+    if "cues" in body:
+        session.start_with_cues(url, title, _cues(body["cues"]), _opt_str(body, "source") or "trình duyệt")
+    else:
+        session.start(url, title)
     return {"ok": True}
 
 

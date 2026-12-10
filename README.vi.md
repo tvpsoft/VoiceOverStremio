@@ -20,6 +20,7 @@ VoiceOver Stremio đọc phụ đề tiếng Việt thành tiếng thuyết minh
 - Giảm tiếng phim khi giọng đọc nói rồi trả lại như cũ; thanh âm lượng của IINA không bị đụng tới.
 - Câu nào chưa kịp tạo giọng thì bỏ qua, để giọng không bị lệch dần so với phim.
 - Chương trình phụ có lỗi thì phim vẫn chạy bình thường.
+- Dùng được cả cho **YouTube trên Chrome hoặc Firefox**; video không có phụ đề tiếng Việt thì dùng bản YouTube tự dịch sang tiếng Việt.
 
 > Đây là dự án cá nhân, độc lập; không liên kết với Stremio, IINA, OpenSubtitles hay VieNeu-TTS.
 
@@ -41,6 +42,7 @@ Chưa dùng Terminal bao giờ? Xem **[hướng dẫn cài đặt từng bước
 
 Dự án có hai phần:
 
+- **Tiện ích trình duyệt** (`browser-extension/`). Làm việc tương tự cho YouTube trên Chrome và Firefox: lấy phụ đề tiếng Việt (hoặc tự dịch) của YouTube và gửi cùng vị trí phát.
 - **Plugin IINA** (`iina-plugin/`). Báo cho chương trình phụ biết phim nào đang phát và đang ở đâu. Plugin cũng nạp track phụ đề và giảm tiếng phim khi giọng đọc nói.
 - **Chương trình phụ** (`companion/`, Python, chạy trên máy). Nhận diện phim, tải phụ đề, tạo và lưu sẵn giọng đọc, rồi phát ra thiết bị âm thanh đang dùng.
 
@@ -103,6 +105,25 @@ Muốn chạy chương trình phụ trong Terminal thay cho app (thoát app trư
 voiceover-companion serve -v
 ```
 
+## YouTube trên Chrome hoặc Firefox
+
+Giọng thuyết minh dùng được cả cho video YouTube trên trình duyệt, qua tiện ích **VoiceOver Stremio for YouTube** (`browser-extension/`). Cũng như plugin IINA, tiện ích cần app trên thanh menu đang chạy.
+
+- Dùng phụ đề tiếng Việt của video. Nếu video không có, dùng **phụ đề YouTube tự dịch sang tiếng Việt** từ phụ đề tiếng Anh (hoặc tiếng khác), nên phần lớn video có phụ đề đều đọc được.
+- Phụ đề tiếng Việt cũng hiện trên video (tắt được trong bảng nhỏ của tiện ích).
+- Tiếng video nhỏ đi khi giọng đọc nói. Gặp quảng cáo thì giọng đọc chờ video chính.
+- Bảng nhỏ của tiện ích bật/tắt thuyết minh. Giọng đọc chọn ở app trên thanh menu.
+
+**Chrome** (hoặc Edge, Brave, Arc):
+
+1. Mở `chrome://extensions`, bật **Developer mode** (góc trên bên phải).
+2. Bấm **Load unpacked**, chọn thư mục `browser-extension/src` trong dự án (sau khi cài nhanh là `~/VoiceOverStremio/browser-extension/src`).
+3. Mở một video YouTube. Góc video hiện thông báo đang dùng phụ đề nào.
+
+**Firefox** (bản 128 trở lên): mở `about:debugging#/runtime/this-firefox`, bấm **Load Temporary Add-on…** và chọn `browser-extension/src/manifest.json`. Firefox gỡ tiện ích tạm khi thoát; muốn giữ lâu dài thì ký file `build/voiceover-youtube-<phiên bản>.zip` dạng unlisted trên [addons.mozilla.org](https://addons.mozilla.org/developers/).
+
+Tiện ích chỉ nói chuyện với `127.0.0.1:47811` trên máy Mac; phụ đề lấy từ chính YouTube.
+
 ## Cấu hình
 
 **Giọng đọc:** IINA → Settings → Plugins → VoiceOver Stremio → **Preferences** có danh sách 25 giọng VieNeu. Chọn giọng mới thì các câu sắp đọc dùng giọng đó ngay, không cần mở lại phim.
@@ -133,15 +154,17 @@ File cấu hình không bắt buộc: `~/.config/voiceover-stremio/config.toml`.
 ## Giới hạn
 
 - Mỗi lúc chỉ dùng được một cửa sổ IINA: hai cửa sổ dùng chung một phiên của chương trình phụ.
-- Chỉ đọc phụ đề tiếng Việt, không dịch.
+- Phim trong IINA: chỉ đọc phụ đề tiếng Việt, không dịch. YouTube thì dùng bản tự dịch của YouTube.
+- YouTube: mỗi lúc một tab có thuyết minh (tab bấm phát sau cùng sẽ giành lấy).
 - Xem thêm trong [docs/project-roadmap.md](docs/project-roadmap.md).
 
 ## Phát triển
 
 ```bash
 cd companion && uv run pytest -q
-node --test iina-plugin/test/lib.test.js iina-plugin/test/main.test.js
+node --test iina-plugin/test/lib.test.js iina-plugin/test/main.test.js browser-extension/test/lib.test.js
 scripts/build-plugin.sh
+scripts/build-extension.sh
 ```
 
 - Thiết kế: [docs/superpowers/specs/2026-12-10-voiceover-stremio-design.md](docs/superpowers/specs/2026-12-10-voiceover-stremio-design.md)

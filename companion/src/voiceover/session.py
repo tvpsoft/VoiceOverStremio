@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import bisect
 import hashlib
+import json
 import logging
 import queue
 import threading
@@ -37,6 +38,7 @@ OSD_USING = "Đang dùng phụ đề: {}"
 OSD_ENABLED = "Thuyết minh: bật"
 OSD_DISABLED = "Thuyết minh: tắt"
 OSD_VOICE = "Giọng đọc: {}"
+OSD_NO_CUES = "Phụ đề không có câu nào để đọc"
 
 TICK_S = 0.02
 HEARTBEAT_TIMEOUT_S = 3.0
@@ -220,6 +222,20 @@ class Session:
             self._film = title or None
             self._osd.append(OSD_SEARCHING)
         self._spawn(lambda: self._find_subtitles(epoch, url, title))
+
+    def start_with_cues(self, url: str, title: str | None, cues: list[Cue], source: str) -> None:
+        """A player that brings its own subtitles (the browser extension): no search."""
+        cleaned = clean_cues(cues)
+        with self._lock:
+            self._stop_locked()
+            epoch = self._epoch
+            self._film_url = url
+            self._film = title or None
+            if not cleaned:
+                self._osd.append(OSD_NO_CUES)
+                return
+        key = json.dumps([[c.start, c.end, c.text] for c in cleaned], ensure_ascii=False).encode("utf-8")
+        self._install(cleaned, _sha(key), epoch=epoch, manual=True, osd=OSD_USING.format(source))
 
     def stop(self) -> None:
         with self._lock:

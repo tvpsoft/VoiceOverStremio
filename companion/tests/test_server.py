@@ -16,6 +16,9 @@ class FakeSession:
     def start(self, url, title):
         self.calls.append(("start", url, title))
 
+    def start_with_cues(self, url, title, cues, source):
+        self.calls.append(("cues", url, title, cues, source))
+
     def on_state(self, st, sub_file, enabled):
         self.calls.append(("state", st, sub_file, enabled))
         return True, ["hello"]
@@ -150,3 +153,30 @@ def test_shutdown_with_json_stops_server():
     t.join(timeout=5)
     assert not t.is_alive()
     srv.server_close()
+
+
+def test_session_with_cues_from_browser(server):
+    client, session = server
+    body = {"url": "https://www.youtube.com/watch?v=abc", "title": "Video", "source": "YouTube: Tiếng Việt",
+            "cues": [{"start": 3.0, "end": 4.0, "text": "Hai"}, {"start": 1.0, "end": 2.5, "text": "Một"}]}
+    r = client.post("/session", json=body)
+    assert r.status_code == 200
+    (_, url, title, cues, source), = [c for c in session.calls if c[0] == "cues"]
+    assert (url, title, source) == ("https://www.youtube.com/watch?v=abc", "Video", "YouTube: Tiếng Việt")
+    assert [(c.index, c.start, c.end, c.text) for c in cues] == [(0, 1.0, 2.5, "Một"), (1, 3.0, 4.0, "Hai")]
+
+
+@pytest.mark.parametrize("cues", [
+    "x", [{"start": "1", "end": 2, "text": "a"}], [{"start": 1, "end": 2}], [{"start": 1, "end": 2, "text": 5}],
+])
+def test_session_with_bad_cues_is_400(server, cues):
+    client, session = server
+    r = client.post("/session", json={"url": "u", "cues": cues})
+    assert r.status_code == 400
+    assert not [c for c in session.calls if c[0] == "cues"]
+
+
+def test_session_with_cues_needs_json_content_type(server):
+    client, session = server
+    r = client.post("/session", content=b'{"url":"u","cues":[]}', headers={"Content-Type": "text/plain"})
+    assert r.status_code == 415

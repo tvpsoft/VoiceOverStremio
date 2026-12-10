@@ -11,6 +11,7 @@ _TAGS = re.compile(r"\{[^}]*\}|<[^>]*>")
 _ANNOT = re.compile(r"\[[^\]]*\]|\([^)]*\)")
 _CREDIT = re.compile(
     r"^(?:(?:phụ đề|phu de|dịch|biên dịch|người dịch|phim|timing|encode)\s*:"
+    r"|(?:translator|reviewer|transcriber)\s*:"
     r"|(?:sub(?:bed)? by|translated by)\b)",
     re.IGNORECASE,
 )

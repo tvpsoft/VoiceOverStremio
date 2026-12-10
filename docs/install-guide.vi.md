@@ -97,6 +97,10 @@ open ~/VoiceOverStremio/build/VoiceOver.iinaplugin-*.iinaplgz
 
 **Lần đầu tiên** sẽ chậm hơn: chương trình phải tải giọng đọc VieNeu từ Internet, có thể mất vài phút. Những câu thoại trong lúc đó sẽ không được đọc. Từ lần sau, giọng đọc nạp trong vài giây.
 
+## Bước 8 (tuỳ chọn). YouTube trên Chrome hoặc Firefox
+
+Trên Chrome: mở `chrome://extensions`, bật **Developer mode** (góc trên bên phải), bấm **Load unpacked** và chọn thư mục `VoiceOverStremio/browser-extension/src` trong thư mục người dùng của bạn. Sau đó mở một video YouTube bất kỳ: góc video hiện thông báo đang dùng phụ đề nào, và giọng thuyết minh bắt đầu. Firefox: xem README.
+
 ## Dùng hằng ngày
 
 Bạn không cần mở Terminal nữa. Chỉ việc bấm Play trong Stremio như bình thường; plugin tự bật chương trình đọc.

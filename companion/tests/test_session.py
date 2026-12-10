@@ -10,10 +10,12 @@ from voiceover.config import Config
 from voiceover.session import (
     OSD_DISABLED,
     OSD_ENABLED,
+    OSD_NO_CUES,
     OSD_NOT_FOUND,
     OSD_SEARCHING,
     Session,
 )
+from voiceover.subs.parse import Cue
 from voiceover.tts.engine import Clip
 
 SR = 16000
@@ -522,3 +524,33 @@ def test_voice_requested_before_engine_loads_is_applied(make_session):
     s.set_voice("Mai Anh")
     s.set_engine(VoicedEngine())
     assert s.engine_name == "fake-Mai Anh"
+
+
+def test_start_with_cues_installs_without_searching(make_session):
+    client = http_client()
+    s, out = make_session(client=client)
+    cues = [Cue(0, 1.0, 2.0, "Xin chào"), Cue(1, 3.0, 4.0, "[nhạc]"), Cue(2, 5.0, 6.0, "Tạm biệt")]
+    s.start_with_cues("https://www.youtube.com/watch?v=abc", "Video hay", cues, "YouTube: Tiếng Việt")
+    _, osd = s.on_state(state(0.0), None, True, now=0.0)
+    assert osd == ["Đang dùng phụ đề: YouTube: Tiếng Việt"]
+    s.drain()
+    assert [c.text for c in s.generator.cues] == ["Xin chào", "Tạm biệt"]
+    assert s.status()["film"] == "Video hay"
+    assert s.take_sub_to_show() is None  # the browser shows its own captions
+
+
+def test_start_with_cues_same_cues_same_sha(make_session):
+    s, _ = make_session()
+    cues = [Cue(0, 1.0, 2.0, "Một"), Cue(1, 3.0, 4.0, "Hai")]
+    s.start_with_cues("u", "t", cues, "x")
+    sha1 = s.generator.sha
+    s.start_with_cues("u", "t", list(cues), "x")
+    assert s.generator.sha == sha1 and len(sha1) == 16
+
+
+def test_start_with_no_readable_cues_says_not_found(make_session):
+    s, _ = make_session()
+    s.start_with_cues("u", "t", [Cue(0, 1.0, 2.0, "♪")], "x")
+    _, osd = s.on_state(state(0.0), None, True, now=0.0)
+    assert osd == [OSD_NO_CUES]
+    assert s.generator is None
