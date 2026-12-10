@@ -5,10 +5,14 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
 (function () {
   var PORT = 47811;
   var TICK_MS = 250;
+  var WATCHDOG_MS = 2000;
   var enabled = true;
   var timer = null;
   var inFlight = false;
+  var reqSeq = 0;
   var sessionOk = false;
+  var sessionPending = false;
+  var startSettled = false;
   var loadGen = 0;
 
   function safe(fn) {
@@ -18,6 +22,12 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
   function base() {
     var p = safe(function () { return preferences.get("port"); }) || PORT;
     return "http://127.0.0.1:" + p;
+  }
+
+  // IINA's http hands options.data to Just, which JSON-encodes the object only when the
+  // header is exactly "content-type: application/json" (no charset); otherwise it is form-encoded.
+  function postJson(path, body) {
+    return http.post(base() + path, { headers: { "Content-Type": "application/json" }, data: body });
   }
 
   var ducker = createDucker({
@@ -35,7 +45,7 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
 
   function postSession() {
     var s = core.status;
-    return http.post(base() + "/session", { data: { url: s.url, title: s.title } })
+    return postJson("/session", { url: s.url, title: s.title })
       .then(function (r) { return r.statusCode === 200; }, function () { return false; });
   }
 
@@ -56,14 +66,22 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
   async function startSession() {
     var myGen = ++loadGen;
     sessionOk = false;
-    var up = await ensureCompanion(myGen);
-    if (myGen !== loadGen) return;
-    if (up && (await postSession())) { sessionOk = true; reporter.ok(); }
-    else reporter.fail();
+    sessionPending = true;
+    startSettled = false;
+    try {
+      var up = await ensureCompanion(myGen);
+      if (myGen !== loadGen) return;
+      if (up && (await postSession())) { sessionOk = true; reporter.ok(); }
+      else reporter.fail();
+    } finally {
+      if (myGen === loadGen) { sessionPending = false; startSettled = true; }
+    }
   }
 
+  function isNum(x) { return typeof x === "number" && isFinite(x); }
+
   function tick() {
-    if (inFlight) return;
+    if (inFlight || !startSettled) return;
     var payload;
     try {
       var s = core.status;
@@ -76,30 +94,45 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
         enabled: enabled,
       });
     } catch (e) { return; }
+    if (!isNum(payload.position) || !isNum(payload.speed) || typeof payload.paused !== "boolean") return;
+    if (!isNum(payload.sub_delay)) payload.sub_delay = 0;
     inFlight = true;
     var gen = loadGen;
-    http.post(base() + "/state", { data: payload }).then(function (r) {
+    var seq = ++reqSeq;
+    function stale() { return gen !== loadGen || seq !== reqSeq; }
+    setTimeout(function () {
+      if (stale() || !inFlight) return;
+      inFlight = false;
+      reqSeq++; // ignore the hung reply if it ever arrives
+      safe(function () { ducker.restore(); });
+      reporter.fail();
+    }, WATCHDOG_MS);
+    postJson("/state", payload).then(function (r) {
+      if (stale()) return;
       if (r.statusCode !== 200) throw new Error("status " + r.statusCode);
       var d = r.data || {};
       reporter.ok();
       safe(function () { ducker.update(!!d.speaking); });
       var osd = d.osd || [];
       for (var i = 0; i < osd.length; i++) (function (m) { safe(function () { core.osd(m); }); })(osd[i]);
-      if (!sessionOk && gen === loadGen) {
-        sessionOk = true; // re-POST /session once after a failed start
-        postSession().then(function (ok) { if (!ok) sessionOk = false; });
+      if (!sessionOk && !sessionPending) {
+        sessionPending = true; // re-POST /session once after a failed start
+        postSession().then(function (ok) { sessionOk = ok; sessionPending = false; });
       }
     }).catch(function () {
+      if (stale()) return;
       safe(function () { ducker.restore(); });
       reporter.fail();
-    }).then(function () { inFlight = false; });
+    }).then(function () { if (seq === reqSeq) inFlight = false; });
   }
 
   function stopAll() {
     safe(function () { ducker.restore(); });
     safe(function () { if (timer !== null) { clearInterval(timer); timer = null; } });
     loadGen++;
-    safe(function () { http.post(base() + "/stop", { data: {} }).catch(function () {}); });
+    inFlight = false;
+    startSettled = false;
+    safe(function () { postJson("/stop", {}).catch(function () {}); });
   }
 
   safe(function () {
@@ -117,7 +150,7 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
 
     function nudge(delta) {
       safe(function () {
-        http.post(base() + "/offset", { data: { delta_ms: delta } }).then(function (r) {
+        postJson("/offset", { delta_ms: delta }).then(function (r) {
           if (r.statusCode !== 200) throw new Error("status " + r.statusCode);
           var d = r.data || {};
           core.osd("Độ lệch " + d.device + ": " + d.offset_ms + " ms");

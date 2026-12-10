@@ -13,7 +13,7 @@ Started `voiceover-companion serve`, curl against 127.0.0.1:47811:
 - pos 1.0 -> `{"speaking": false, "osd": []}`
 - pos 2.0 -> `{"speaking": false, "osd": ["Đã tải phụ đề: parasite.2019.multi.1080p.bluray.x264-lost.srt"]}`
 - pos 3.5 -> `{"speaking": false, "osd": []}`
-- `POST /stop` -> `{"ok": true}` 200; process then no longer running (exited on its own after /stop or was gone; no leftover process).
+- `POST /stop` -> `{"ok": true}` 200; companion stays alive after /stop (verified by controller); killed by PID.
 Note: the subtitle found for the fake URL was matched by title/year only (a "multi" release), not the real file hash.
 
 ## GUI checklist (user to run)

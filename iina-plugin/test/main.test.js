@@ -1,0 +1,111 @@
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const lib = fs.readFileSync(path.join(__dirname, "../VoiceOver.iinaplugin/lib.js"), "utf8");
+const main = fs.readFileSync(path.join(__dirname, "../src/main.src.js"), "utf8");
+const flush = () => new Promise((r) => setImmediate(r));
+
+function setup(opts = {}) {
+  const posts = [], osd = [], handlers = {}, timers = [], sets = [];
+  let healthOk = opts.healthOk !== false;
+  let volume = 100;
+  const status = { position: 1, paused: false, speed: 1, url: "http://x/a.mkv", title: "A" };
+  const pending = [];
+  const respond = opts.respond || ((p) => (p === "/state" ? { statusCode: 200, data: { speaking: false, osd: [] } } : { statusCode: 200, data: {} }));
+  const iina = {
+    core: { osd: (m) => osd.push(m), status },
+    mpv: {
+      getNumber: (k) => (k === "volume" ? volume : 0),
+      getNative: () => [],
+      set: (k, v) => { if (k === "volume") { volume = v; sets.push(v); } },
+    },
+    event: { on: (n, f) => { handlers[n] = f; } },
+    http: {
+      get: () => (healthOk ? Promise.resolve({ statusCode: 200 }) : Promise.reject(new Error("down"))),
+      post: (url, o) => {
+        const p = url.replace(/^http:\/\/127.0.0.1:\d+/, "");
+        posts.push({ path: p, options: o });
+        if (opts.hold && p === "/state") return new Promise((res) => pending.push(() => res(respond(p))));
+        return Promise.resolve(respond(p));
+      },
+    },
+    utils: { exec: () => Promise.resolve(), resolvePath: (x) => x },
+    menu: { addItem() {}, item: () => ({}) },
+    console: { log() {} },
+    preferences: { get: (k) => (k === "port" ? 47811 : "~/x") },
+  };
+  const ctx = {
+    iina, module: undefined,
+    setTimeout: (fn, ms) => { timers.push({ fn, ms, on: true }); return timers.length; },
+    setInterval: (fn, ms) => { timers.push({ fn, ms, on: true, iv: true }); return timers.length; },
+    clearInterval: (id) => { timers[id - 1].on = false; },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(lib + "\n" + main, ctx);
+  const interval = () => timers.find((t) => t.iv && t.on);
+  return {
+    posts, osd, handlers, timers, status, sets, pending,
+    volume: () => volume, setHealth: (v) => { healthOk = v; },
+    tick: () => interval().fn(),
+    hasInterval: () => !!interval(),
+  };
+}
+
+test("all POSTs use exact JSON header and object body", async () => {
+  const t = setup();
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  t.tick(); await flush();
+  t.handlers["mpv.end-file"](); await flush();
+  assert.ok(t.posts.length >= 3);
+  for (const p of t.posts) {
+    assert.deepStrictEqual(p.options.headers, { "Content-Type": "application/json" });
+    assert.strictEqual(typeof p.options.data, "object");
+  }
+});
+
+test("late /state reply after window close does not change volume", async () => {
+  const t = setup({ hold: true, respond: (p) => ({ statusCode: 200, data: { speaking: true, osd: [] } }) });
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  t.tick(); await flush();
+  assert.strictEqual(t.pending.length, 1);
+  t.handlers["iina.window-will-close"]();
+  t.pending[0](); for (let i = 0; i < 6; i++) await flush();
+  assert.deepStrictEqual(t.sets, []);
+  assert.strictEqual(t.volume(), 100);
+});
+
+test("no fail OSD while startup health polling unsettled", async () => {
+  const t = setup({ healthOk: false });
+  t.handlers["iina.file-loaded"]();
+  await flush();
+  t.tick(); t.tick(); await flush();
+  assert.strictEqual(t.posts.filter((p) => p.path === "/state").length, 0);
+  assert.deepStrictEqual(t.osd, []);
+});
+
+test("NaN position tick sends nothing", async () => {
+  const t = setup();
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  t.status.position = NaN;
+  t.tick(); await flush();
+  assert.strictEqual(t.posts.filter((p) => p.path === "/state").length, 0);
+  assert.deepStrictEqual(t.osd, []);
+});
+
+test("hung /state triggers watchdog: restore + fail OSD", async () => {
+  const t = setup({ hold: true });
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  t.tick(); await flush();
+  const wd = t.timers.filter((x) => x.ms === 2000).pop();
+  wd.fn(); await flush();
+  assert.deepStrictEqual(t.osd, ["Không kết nối được chương trình thuyết minh"]);
+  t.tick(); await flush();
+  assert.strictEqual(t.posts.filter((p) => p.path === "/state").length, 2);
+});
