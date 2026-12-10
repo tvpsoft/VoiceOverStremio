@@ -67,6 +67,11 @@ function createDucker(opts) {
       gen++;
       if (finite(base)) set(base);
     },
+    // Takes effect on the next duck; out-of-range clamps to 0..1, non-numbers are ignored.
+    setRatio: function (r) {
+      if (!finite(r)) return;
+      ratio = Math.min(1, Math.max(0, r));
+    },
     onUserVolume: function (v) {
       for (var i = 0; i < recent.length; i++) {
         if (Math.abs(v - recent[i]) <= 0.5) return;

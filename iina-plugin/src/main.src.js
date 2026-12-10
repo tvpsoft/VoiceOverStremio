@@ -6,6 +6,7 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
   var PORT = 47811;
   var TICK_MS = 250;
   var WATCHDOG_MS = 2000;
+  var STOP_WAIT_MS = 1000;
   var enabled = true;
   var timer = null;
   var inFlight = false;
@@ -14,6 +15,7 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
   var sessionPending = false;
   var startSettled = false;
   var loadGen = 0;
+  var stopping = null; // in-flight /stop; the next /session waits for it (capped)
 
   function safe(fn) {
     try { return fn(); } catch (e) { try { console.log("voiceover: " + e); } catch (_) {} }
@@ -40,7 +42,12 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   function healthy() {
-    return http.get(base() + "/health").then(function (r) { return r.statusCode === 200; }, function () { return false; });
+    return http.get(base() + "/health").then(function (r) {
+      if (r.statusCode !== 200) return false;
+      var d = r.data || {};
+      safe(function () { ducker.setRatio(d.duck_ratio); });
+      return true;
+    }, function () { return false; });
   }
 
   function postSession() {
@@ -69,6 +76,12 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
     sessionPending = true;
     startSettled = false;
     try {
+      if (stopping !== null) {
+        var pendingStop = stopping;
+        stopping = null;
+        await Promise.race([pendingStop, sleep(STOP_WAIT_MS)]);
+        if (myGen !== loadGen) return;
+      }
       var up = await ensureCompanion(myGen);
       if (myGen !== loadGen) return;
       if (up && (await postSession())) { sessionOk = true; reporter.ok(); }
@@ -132,7 +145,7 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
     loadGen++;
     inFlight = false;
     startSettled = false;
-    safe(function () { postJson("/stop", {}).catch(function () {}); });
+    stopping = safe(function () { return postJson("/stop", {}).catch(function () {}); }) || null;
   }
 
   safe(function () {

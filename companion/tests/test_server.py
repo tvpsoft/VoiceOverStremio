@@ -8,6 +8,7 @@ from voiceover.server import make_server
 
 class FakeSession:
     engine_name = "fake-engine"
+    duck_ratio = 0.45
 
     def __init__(self):
         self.calls = []
@@ -42,7 +43,7 @@ def server():
 
 def test_server_endpoints_roundtrip(server):
     client, session = server
-    assert client.get("/health").json() == {"ok": True, "engine": "fake-engine"}
+    assert client.get("/health").json() == {"ok": True, "engine": "fake-engine", "duck_ratio": 0.45}
 
     r = client.post("/session", json={"url": "http://x/a.mkv", "title": None})
     assert r.status_code == 200 and r.json() == {"ok": True}
@@ -75,3 +76,13 @@ def test_server_bad_requests_return_json_errors(server):
     r = client.post("/stop")
     assert r.status_code == 500 and r.json()["ok"] is False
     assert client.get("/health").json()["ok"] is True  # server survives
+
+
+def test_health_includes_duck_ratio_from_config():
+    from voiceover.config import Config
+    from voiceover.server import _health
+    from voiceover.session import Session
+
+    s = Session(Config(duck_ratio=0.5), object(), None, cache=object())
+    assert _health(s, {}) == {"ok": True, "engine": "loading", "duck_ratio": 0.5}
+    assert _health(None, {}) == {"ok": True, "engine": "loading"}  # session not attached yet

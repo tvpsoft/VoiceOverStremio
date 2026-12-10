@@ -95,7 +95,9 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def _health(session: Any, body: dict[str, Any]) -> dict[str, Any]:
-    return {"ok": True, "engine": session.engine_name if session is not None else "loading"}
+    if session is None:  # bound before the session is attached (see __main__)
+        return {"ok": True, "engine": "loading"}
+    return {"ok": True, "engine": session.engine_name, "duck_ratio": session.duck_ratio}
 
 
 def _session(session: Any, body: dict[str, Any]) -> dict[str, Any]:

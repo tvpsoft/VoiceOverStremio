@@ -167,3 +167,29 @@ test("user volume change during un-duck ramp is honored", () => {
   d.update(false); drain();
   assert.strictEqual(s.v, 37);
 });
+
+test("setRatio clamps, ignores non-finite, applies on next duck", () => {
+  const s = makeVol(80);
+  const d = lib.createDucker({ getVolume: s.getVolume, setVolume: s.setVolume, schedule: sync });
+  d.setRatio(0.5);
+  d.update(true);
+  assert.strictEqual(s.v, 40);
+  d.setRatio(0.25); // already ducked: no change until the next duck
+  assert.strictEqual(s.v, 40);
+  d.update(false);
+  assert.strictEqual(s.v, 80);
+  d.update(true);
+  assert.strictEqual(s.v, 20);
+  d.update(false);
+  d.setRatio(NaN); d.setRatio(undefined); d.setRatio("0.9");
+  d.update(true);
+  assert.strictEqual(s.v, 20);
+  d.update(false);
+  d.setRatio(2);
+  d.update(true);
+  assert.strictEqual(s.v, 80);
+  d.update(false);
+  d.setRatio(-1);
+  d.update(true);
+  assert.strictEqual(s.v, 0);
+});

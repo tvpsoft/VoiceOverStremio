@@ -13,7 +13,7 @@ function setup(opts = {}) {
   let healthOk = opts.healthOk !== false;
   let volume = 100;
   const status = { position: 1, paused: false, speed: 1, url: "http://x/a.mkv", title: "A" };
-  const pending = [];
+  const pending = [], stopPending = [];
   const respond = opts.respond || ((p) => (p === "/state" ? { statusCode: 200, data: { speaking: false, osd: [] } } : { statusCode: 200, data: {} }));
   const iina = {
     core: { osd: (m) => osd.push(m), status },
@@ -24,11 +24,12 @@ function setup(opts = {}) {
     },
     event: { on: (n, f) => { handlers[n] = f; } },
     http: {
-      get: () => (healthOk ? Promise.resolve({ statusCode: 200 }) : Promise.reject(new Error("down"))),
+      get: () => (healthOk ? Promise.resolve({ statusCode: 200, data: opts.health || {} }) : Promise.reject(new Error("down"))),
       post: (url, o) => {
         const p = url.replace(/^http:\/\/127.0.0.1:\d+/, "");
         posts.push({ path: p, options: o });
         if (opts.hold && p === "/state") return new Promise((res) => pending.push(() => res(respond(p))));
+        if (opts.holdStop && p === "/stop") return new Promise((res) => stopPending.push(() => res(respond(p))));
         return Promise.resolve(respond(p));
       },
     },
@@ -47,7 +48,7 @@ function setup(opts = {}) {
   vm.runInContext(lib + "\n" + main, ctx);
   const interval = () => timers.find((t) => t.iv && t.on);
   return {
-    posts, osd, handlers, timers, status, sets, pending,
+    posts, osd, handlers, timers, status, sets, pending, stopPending,
     volume: () => volume, setHealth: (v) => { healthOk = v; },
     tick: () => interval().fn(),
     hasInterval: () => !!interval(),
@@ -108,4 +109,45 @@ test("hung /state triggers watchdog: restore + fail OSD", async () => {
   assert.strictEqual(JSON.stringify(t.osd), JSON.stringify(["Không kết nối được chương trình thuyết minh"]));
   t.tick(); await flush();
   assert.strictEqual(t.posts.filter((p) => p.path === "/state").length, 2);
+});
+
+test("duck_ratio from /health sets the duck level", async () => {
+  const t = setup({ health: { ok: true, engine: "x", duck_ratio: 0.5 },
+    respond: (p) => (p === "/state" ? { statusCode: 200, data: { speaking: true, osd: [] } } : { statusCode: 200, data: {} }) });
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  t.tick(); await flush();
+  for (let i = 0; i < 10; i++) {
+    const ramp = t.timers.filter((x) => x.ms === 40 && x.on);
+    for (const r of ramp) { r.on = false; r.fn(); }
+  }
+  assert.strictEqual(t.volume(), 50);
+});
+
+test("/stop resolves before the next /session is posted", async () => {
+  const t = setup({ holdStop: true });
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  t.handlers["mpv.end-file"]();
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  const paths = () => t.posts.map((p) => p.path);
+  assert.deepStrictEqual(paths(), ["/session", "/stop"]);
+  t.stopPending[0]();
+  for (let i = 0; i < 6; i++) await flush();
+  assert.deepStrictEqual(paths(), ["/session", "/stop", "/session"]);
+});
+
+test("hung /stop delays the next /session by at most ~1 s", async () => {
+  const t = setup({ holdStop: true });
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  t.handlers["mpv.end-file"]();
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  assert.strictEqual(t.posts.filter((p) => p.path === "/session").length, 1);
+  const cap = t.timers.filter((x) => x.ms === 1000 && x.on).pop();
+  cap.fn();
+  for (let i = 0; i < 6; i++) await flush();
+  assert.strictEqual(t.posts.filter((p) => p.path === "/session").length, 2);
 });
