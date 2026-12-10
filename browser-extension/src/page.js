@@ -33,6 +33,7 @@
   };
 
   function send(msg) {
+    console.info("[VoiceOver] subtitles for %s: %d lines %s", msg.videoId, msg.cues.length, msg.error || msg.label || "");
     msg.source = TAG;
     window.postMessage(msg, location.origin);
   }
@@ -119,6 +120,7 @@
     if (ev.data.type === "settings") showCaptions = ev.data.showCaptions !== false;
     if (ev.data.type === "reload") { done = ""; check(); }
   });
+  console.info("[VoiceOver] page script ready");
   document.addEventListener("yt-navigate-finish", check);
   setInterval(check, 1000);
 })();

@@ -215,6 +215,7 @@ class Session:
             }
 
     def start(self, url: str, title: str | None) -> None:
+        log.info("session: %s", title or url)
         with self._lock:
             self._stop_locked()
             epoch = self._epoch  # captured in the same critical section as the increment
@@ -226,6 +227,7 @@ class Session:
     def start_with_cues(self, url: str, title: str | None, cues: list[Cue], source: str) -> None:
         """A player that brings its own subtitles (the browser extension): no search."""
         cleaned = clean_cues(cues)
+        log.info("session with %d player subtitles (%d readable): %s", len(cues), len(cleaned), title or url)
         with self._lock:
             self._stop_locked()
             epoch = self._epoch

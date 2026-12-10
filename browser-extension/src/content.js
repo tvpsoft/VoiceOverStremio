@@ -106,6 +106,7 @@
     lastSessionTry = Date.now();
     var r = await api({ kind: "session", body: { url: subs.url, title: subs.title, cues: subs.cues, source: subs.source } });
     sessionOk = !!r.ok;
+    console.info("[VoiceOver] session %s", r.ok ? "started" : "failed: " + (r.error || "?"));
     if (r.ok) {
       offlineShown = false;
       if (typeof r.duck_ratio === "number") duck.ratio = r.duck_ratio;
@@ -202,6 +203,7 @@
     if (ch.showCaptions) { settings.showCaptions = ch.showCaptions.newValue !== false; pushSettings(); }
   });
 
+  console.info("[VoiceOver] content script ready");
   window.addEventListener("pagehide", stopSession);
   setInterval(tick, TICK_MS);
 })();

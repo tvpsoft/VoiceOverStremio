@@ -229,6 +229,15 @@ def run_menubar(verbose: bool = False) -> int:
         def restart(self, _sender: Any) -> None:
             log.info("restart requested from the menu")
             _shutdown()
+            from Foundation import NSBundle
+
+            bundle = NSBundle.mainBundle()
+            if bundle.bundleIdentifier():
+                # Relaunch through the app bundle, so the new process keeps the app's identity
+                # (macOS may hide the menu bar icon of a bare python process).
+                subprocess.Popen(["/bin/sh", "-c", 'sleep 1; exec /usr/bin/open -n "$0"', bundle.bundlePath()])
+                rumps.quit_application()
+                return
             os.execv(sys.executable, [sys.executable, _executable(), "menubar"] + (["-v"] if verbose else []))
 
         def quit(self, _sender: Any) -> None:
