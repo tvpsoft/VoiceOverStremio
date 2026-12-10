@@ -5,6 +5,7 @@ from __future__ import annotations
 import bisect
 import hashlib
 import logging
+import queue
 import threading
 import time
 from collections.abc import Callable
@@ -71,7 +72,11 @@ class Session:
         self._spawn = spawn
         self._gen_factory = generator_factory
         self._lock = threading.RLock()
-        self._swap = threading.Lock()  # serializes generator stop/start (one synth at a time)
+        # Generator stop()/start() run on one background thread, in order: never on an
+        # HTTP thread (stop() may join a synthesis for seconds), and an old generator is
+        # always stopped before a newer one starts (no concurrent synthesis).
+        self._jobs: queue.Queue[tuple[Any, Any]] = queue.Queue()
+        self._lifecycle: threading.Thread | None = None
         self._osd: list[str] = []
         self._epoch = 0
         self._loop_stop = threading.Event()
@@ -104,31 +109,62 @@ class Session:
     # -- lifecycle -------------------------------------------------------
     def set_engine(self, engine: TTSEngine) -> None:
         """Engine finished loading: start a generator for already-loaded cues."""
-        with self._swap:
-            with self._lock:
-                self._engine = engine
-                new = self._new_generator() if self._cues and self._generator is None else None
-                self._generator = new or self._generator
-            if new is not None:
-                new.start()
+        with self._lock:
+            self._engine = engine
+            if self._cues and self._generator is None:
+                self._generator = self._new_generator()
+                self._swap_generators(None, self._generator)
 
     def start(self, url: str, title: str | None) -> None:
-        self.stop()
         with self._lock:
-            epoch = self._epoch
+            self._stop_locked()
+            epoch = self._epoch  # captured in the same critical section as the increment
             self._osd.append(OSD_SEARCHING)
         self._spawn(lambda: self._find_subtitles(epoch, url, title))
 
     def stop(self) -> None:
-        with self._swap:
-            with self._lock:
-                self._epoch += 1
-                old = self._generator
-                self._reset_film()
-                self._osd.clear()
-                self._output.flush()
-            if old is not None:
-                old.stop()
+        with self._lock:
+            self._stop_locked()
+
+    def _stop_locked(self) -> None:
+        self._epoch += 1
+        old = self._generator
+        self._reset_film()
+        self._osd.clear()
+        self._output.flush()
+        self._swap_generators(old, None)
+
+    # -- generator lifecycle (background) ---------------------------------
+    def _swap_generators(self, old: Any, new: Any) -> None:
+        """Queue: stop ``old`` (may block), then start ``new`` if it is still current."""
+        if old is None and new is None:
+            return
+        self._jobs.put((old, new))
+        if self._lifecycle is None:
+            self._lifecycle = threading.Thread(
+                target=self._run_lifecycle, name="voiceover-gen-lifecycle", daemon=True
+            )
+            self._lifecycle.start()
+
+    def _run_lifecycle(self) -> None:
+        while True:
+            old, new = self._jobs.get()
+            try:
+                if old is not None:
+                    old.stop()
+                if new is not None:
+                    with self._lock:
+                        current = new is self._generator
+                    if current:
+                        new.start()
+            except Exception:  # noqa: BLE001 - keep serving later swaps
+                log.exception("generator swap failed")
+            finally:
+                self._jobs.task_done()
+
+    def drain(self) -> None:
+        """Wait until queued generator stop/start work is done (tests, shutdown)."""
+        self._jobs.join()
 
     def start_loop(self) -> None:
         if self._loop is not None:
@@ -143,6 +179,10 @@ class Session:
             self._loop.join(timeout=2)
             self._loop = None
         self.stop()
+        if self._lifecycle is not None:
+            done = threading.Thread(target=self.drain, daemon=True)
+            done.start()
+            done.join(timeout=5)
 
     def _run_loop(self) -> None:
         while not self._loop_stop.wait(TICK_S):
@@ -165,9 +205,7 @@ class Session:
                 self._osd.append(OSD_NOT_FOUND)
                 return
         cues, sha, name = found
-        if self._install(cues, sha, epoch=epoch, manual=False):
-            with self._lock:
-                self._osd.append(OSD_LOADED.format(name))
+        self._install(cues, sha, epoch=epoch, manual=False, osd=OSD_LOADED.format(name))
 
     def _fetch_subtitles(self, url: str, title: str | None) -> tuple[list[Cue], str, str] | None:
         filename = resolve_filename(url, title, self._client)
@@ -206,9 +244,7 @@ class Session:
         if not cues:
             log.warning("subtitle file %s has no readable cues", path)
             return
-        if self._install(cues, _sha(data), epoch=epoch, manual=True):
-            with self._lock:
-                self._osd.append(OSD_USING.format(Path(path).name))
+        self._install(cues, _sha(data), epoch=epoch, manual=True, osd=OSD_USING.format(Path(path).name))
 
     def _new_generator(self) -> Any:
         if self._engine is None:
@@ -218,28 +254,24 @@ class Session:
         gen.set_position(self._clock.media_time(self._now()) if st is not None else 0.0)
         return gen
 
-    def _install(self, cues: list[Cue], sha: str, *, epoch: int, manual: bool) -> bool:
-        """Swap in new cues/planner/generator. False if the session moved on."""
-        with self._swap:
-            with self._lock:
-                if epoch != self._epoch or (self._manual and not manual):
-                    return False
-                old = self._generator
-                self._cues = cues
-                self._starts = [c.start for c in cues]
-                self._sha = sha
-                self._manual = self._manual or manual
-                self._planner = Planner(cues, self._cfg.max_lag_s)
-                st = self._clock.state
-                if st is not None:
-                    self._planner.reset(self._clock.media_time(self._now()) - st.sub_delay)
-                self._output.flush()
-                self._generator = self._new_generator()
-                new = self._generator
-            if old is not None:
-                old.stop()  # outside the state lock; before new starts (no concurrent synth)
-            if new is not None:
-                new.start()
+    def _install(self, cues: list[Cue], sha: str, *, epoch: int, manual: bool, osd: str) -> bool:
+        """Swap in new cues/planner/generator and queue ``osd``. False if the session moved on."""
+        with self._lock:
+            if epoch != self._epoch or (self._manual and not manual):
+                return False
+            old = self._generator
+            self._cues = cues
+            self._starts = [c.start for c in cues]
+            self._sha = sha
+            self._manual = self._manual or manual
+            self._planner = Planner(cues, self._cfg.max_lag_s)
+            st = self._clock.state
+            if st is not None:
+                self._planner.reset(self._clock.media_time(self._now()) - st.sub_delay)
+            self._output.flush()
+            self._generator = self._new_generator()
+            self._swap_generators(old, self._generator)
+            self._osd.append(osd)
         return True
 
     # -- player reports --------------------------------------------------

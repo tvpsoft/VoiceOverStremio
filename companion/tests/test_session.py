@@ -120,8 +120,8 @@ def make_session():
             engine=engine,
             cache=None,
             now=lambda: 0.0,
-            spawn=lambda fn: fn(),  # run the subtitle search synchronously
-            generator_factory=FakeGenerator,
+            spawn=kw.pop("spawn", lambda fn: fn()),  # sync subtitle search by default
+            generator_factory=kw.pop("generator_factory", FakeGenerator),
             **kw,
         )
         made.append(s)
@@ -141,6 +141,7 @@ def test_session_happy_path_downloads_and_osd(make_session):
     s.start(VIDEO_URL, None)
     speaking, osd = s.on_state(state(0.0), None, True, now=0.0)
     assert osd == [OSD_SEARCHING, "Đã tải phụ đề: Movie.2019.srt"]
+    s.drain()
     gen = s.generator
     assert gen.started
     assert [c.text for c in gen.cues] == ["Xin chào", "Tạm biệt", "Câu sau khi tua"]
@@ -172,6 +173,7 @@ def test_sub_file_switch_reloads_cues(make_session, tmp_path):
     manual.write_bytes(b"1\n00:00:05,000 --> 00:00:06,000\nMot cau khac\n")
     _, osd = s.on_state(state(1.0), str(manual), True, now=1.0)
     assert osd == ["Đang dùng phụ đề: Phim.Viet.srt"]
+    s.drain()
     assert old.stopped
     new = s.generator
     assert new is not old and new.started
@@ -187,10 +189,11 @@ def test_disabled_flushes_and_not_speaking(make_session):
     _, osd = s.on_state(state(9.0), None, True, now=0.0)
     assert OSD_ENABLED not in osd  # first state: no toggle message
     out.busy = 1.0
+    before = out.flushes
     speaking, osd = s.on_state(state(10.0), None, False, now=1.0)
     assert speaking is False
     assert osd == [OSD_DISABLED]
-    assert out.flushes >= 1
+    assert out.flushes == before + 1
     s.tick(1.1)
     assert out.played == []
     _, osd = s.on_state(state(10.2), None, True, now=1.2)
@@ -238,6 +241,7 @@ def test_engine_ready_later_starts_generator(make_session):
     s.on_state(state(0.0), None, True, now=0.0)
     assert s.generator is None
     s.set_engine(FakeEngine())
+    s.drain()
     assert s.engine_name == "fake-engine"
     assert s.generator.started and len(s.generator.cues) == 3
 
@@ -256,6 +260,70 @@ def test_stop_flushes_and_clears(make_session):
     s.start(VIDEO_URL, None)
     s.on_state(state(0.0), None, True, now=0.0)
     gen = s.generator
+    before = out.flushes
     s.stop()
+    s.drain()
     assert gen.stopped and s.generator is None
-    assert out.flushes >= 1
+    assert out.flushes == before + 1
+
+
+class BlockingStopGenerator(FakeGenerator):
+    release = None  # threading.Event set by the test
+
+    def stop(self):
+        self.release.wait(5)
+        super().stop()
+
+
+def test_state_not_blocked_by_generator_stop(make_session, tmp_path):
+    import threading
+    import time
+
+    BlockingStopGenerator.release = threading.Event()
+    s, out = make_session(generator_factory=BlockingStopGenerator)
+    try:
+        s.start(VIDEO_URL, None)
+        s.on_state(state(0.0), None, True, now=0.0)
+        old = s.generator
+        manual = tmp_path / "x.srt"
+        manual.write_bytes(b"1\n00:00:05,000 --> 00:00:06,000\nMot cau\n")
+        t0 = time.monotonic()
+        _, osd = s.on_state(state(0.5), str(manual), True, now=0.5)  # swaps generators
+        s.start(VIDEO_URL, None)  # /session also retires a generator
+        s.on_state(state(1.0), None, True, now=1.0)
+        assert time.monotonic() - t0 < 1.0
+        assert osd == ["Đang dùng phụ đề: x.srt"]
+        assert not old.stopped  # still blocked in the background
+    finally:
+        BlockingStopGenerator.release.set()
+    s.drain()
+    assert old.stopped
+    assert s.generator.started
+
+
+def _deferred_session(make_session):
+    pending = []
+    s, out = make_session(spawn=pending.append)
+    return s, out, pending
+
+
+def test_concurrent_starts_only_latest_installs(make_session):
+    s, out, pending = _deferred_session(make_session)
+    s.start(VIDEO_URL, None)
+    s.start(VIDEO_URL, None)
+    for job in pending:
+        job()
+    s.drain()
+    _, osd = s.on_state(state(0.0), None, True, now=0.0)
+    assert osd == [OSD_SEARCHING, "Đã tải phụ đề: Movie.2019.srt"]  # one install, one OSD
+
+
+def test_stale_worker_osd_not_leaked_into_new_session(make_session):
+    s, out, pending = _deferred_session(make_session)
+    s.start(VIDEO_URL, None)
+    old_worker = pending.pop()
+    s.start(VIDEO_URL, None)  # new film before the old search finished
+    old_worker()
+    _, osd = s.on_state(state(0.0), None, True, now=0.0)
+    assert osd == [OSD_SEARCHING]
+    assert s.generator is None
