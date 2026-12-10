@@ -11,7 +11,7 @@ Luồng: Stremio -> mở IINA -> plugin IINA báo file/vị trí phát -> compan
 
 ## Cài đặt
 ```bash
-scripts/install.sh          # cài companion + đóng gói plugin (.iinaplgz, bấm đúp để cài)
+scripts/install.sh          # cài companion + đóng gói build/VoiceOver.iinaplugin-<ver>.iinaplgz (bấm đúp để cài)
 scripts/install.sh --dev    # cài companion + symlink plugin (phát triển)
 ```
 Sau đó khởi động lại IINA. Lần chạy đầu companion tải model VieNeu (~30 s).
@@ -44,7 +44,7 @@ File `~/.config/voiceover-stremio/config.toml` (tuỳ chọn; thiếu khoá thì
 
 ## Xử lý sự cố
 - **Không tìm thấy phụ đề**: chọn phụ đề tiếng Việt trong IINA (Subtitles -> Load/Online); giọng tự chạy theo.
-- **Không có tiếng**: `curl localhost:47811/health` phải trả `{"ok": true, ...}`. Nếu không, chạy `voiceover-companion serve -v` xem log. `engine: loading` nghĩa là model đang nạp.
+- **Không có tiếng**: `curl 127.0.0.1:47811/health` phải trả `{"ok": true, ...}`. Nếu không, chạy `voiceover-companion serve -v` xem log. `engine: loading` nghĩa là model đang nạp.
 - **Bluetooth lệch**: chỉnh bằng `Ctrl+Alt+[` / `]`.
 - **Cổng bận**: đổi `port` trong config (và preference `port` của plugin).
 

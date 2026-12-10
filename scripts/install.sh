@@ -34,8 +34,13 @@ if [ "$DEV" -eq 1 ]; then
   "$ROOT/scripts/link-plugin.sh"
 else
   echo "==> Đóng gói plugin"
-  "$IINA_APP/Contents/MacOS/iina-plugin" pack "$ROOT/build/VoiceOver.iinaplugin"
-  echo "Bấm đúp file .iinaplgz vừa tạo (cạnh build/VoiceOver.iinaplugin) để cài vào IINA."
+  rm -f "$ROOT"/build/VoiceOver.iinaplugin-*.iinaplgz
+  # iina-plugin chỉ nhận đường dẫn tương đối từ thư mục cha
+  (cd "$ROOT/build" && "$IINA_APP/Contents/MacOS/iina-plugin" pack VoiceOver.iinaplugin)
+  PKG="$(ls -t "$ROOT"/build/VoiceOver.iinaplugin-*.iinaplgz 2>/dev/null | head -1 || true)"
+  [ -n "$PKG" ] || { echo "Không thấy file .iinaplgz trong $ROOT/build" >&2; exit 1; }
+  echo "Đã tạo: $PKG"
+  echo "Bấm đúp file đó để cài vào IINA (hoặc: open \"$PKG\")."
 fi
 
 cat <<'MSG'
