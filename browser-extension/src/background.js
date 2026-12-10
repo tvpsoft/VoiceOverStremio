@@ -2,6 +2,10 @@
 // the companion on 127.0.0.1. One tab at a time owns the voice-over session.
 "use strict";
 
+// Chrome's service worker loads lib.js here; Firefox lists it before this file in the manifest.
+if (typeof VoiceOverLib === "undefined" && typeof importScripts === "function") importScripts("lib.js");
+var lib = VoiceOverLib;
+
 var BASE = "http://127.0.0.1:47811";
 var TIMEOUT_MS = 2500;
 var activeTab = null;
@@ -49,6 +53,17 @@ async function handle(msg, sender) {
       return call("/stop", {});
     case "health":
       return call("/health");
+    case "timedtext": {
+      // Second way to the subtitle: a blocker in the page (e.g. AdGuard rules) may block or
+      // rewrite the page's own request, but not this one from the extension.
+      if (!lib.isTimedtextUrl(msg.url)) return { ok: false, error: "bad url" };
+      try {
+        var res = await fetch(msg.url, { credentials: "include", cache: "no-store" });
+        return { ok: res.ok, status: res.status, body: res.ok ? await res.text() : "" };
+      } catch (e) {
+        return { ok: false, error: String(e && e.message) };
+      }
+    }
     default:
       return { ok: false, error: "unknown" };
   }

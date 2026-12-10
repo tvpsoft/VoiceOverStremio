@@ -58,6 +58,20 @@
     return hasToken(url) || !hasToken(old) ? url : old;
   }
 
+  // The only URL the background page will fetch for the page script.
+  function isTimedtextUrl(url) {
+    try {
+      var u = new URL(url);
+      return u.protocol === "https:" && u.host === "www.youtube.com" && u.pathname === "/api/timedtext";
+    } catch (e) { return false; }
+  }
+
+  // Cues from a json3 body; anything else (an HTML error page, an empty answer) gives none.
+  function parseJson3(body) {
+    if (!body) return [];
+    try { return json3ToCues(JSON.parse(body)); } catch (e) { return []; }
+  }
+
   var DEFAULT_MS = 2000;
 
   // YouTube json3 -> [{start, end, text}] in seconds, sorted, without overlaps.
@@ -95,8 +109,8 @@
   }
 
   var api = {
-    pickTrack: pickTrack, betterCapture: betterCapture, timedtextUrl: timedtextUrl, videoIdOf: videoIdOf,
-    json3ToCues: json3ToCues, sourceLabel: sourceLabel, displayTrack: displayTrack,
+    pickTrack: pickTrack, isTimedtextUrl: isTimedtextUrl, betterCapture: betterCapture, timedtextUrl: timedtextUrl, videoIdOf: videoIdOf,
+    json3ToCues: json3ToCues, parseJson3: parseJson3, sourceLabel: sourceLabel, displayTrack: displayTrack,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.VoiceOverLib = api;

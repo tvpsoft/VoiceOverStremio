@@ -159,6 +159,7 @@ File cấu hình không bắt buộc: `~/.config/voiceover-stremio/config.toml`.
 - Mỗi lúc chỉ dùng được một cửa sổ IINA: hai cửa sổ dùng chung một phiên của chương trình phụ.
 - Phim trong IINA: chỉ đọc phụ đề tiếng Việt, không dịch. YouTube thì dùng bản tự dịch của YouTube.
 - YouTube: mỗi lúc một tab có thuyết minh (tab bấm phát sau cùng sẽ giành lấy).
+- Trình chặn quảng cáo (AdGuard…) có thể làm hỏng phụ đề của chính YouTube. Khi đó tiện ích tự tải phụ đề nên thường vẫn có thuyết minh; nếu vẫn báo "Phụ đề YouTube trống", hãy tắt trình chặn cho riêng youtube.com.
 - Xem thêm trong [docs/project-roadmap.md](docs/project-roadmap.md).
 
 ## Phát triển

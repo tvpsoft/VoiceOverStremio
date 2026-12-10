@@ -206,6 +206,17 @@
     empty: "Phụ đề YouTube trống",
   };
 
+  // page.js asks us to fetch a subtitle through the extension when its own request came back
+  // empty or failed.
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window || !ev.data || ev.data.source !== TAG || ev.data.type !== "fetch") return;
+    var id = ev.data.id;
+    api({ kind: "timedtext", url: String(ev.data.url) }).then(function (r) {
+      window.postMessage({ source: TAG + "-content", type: "fetched", id: id, body: (r && r.body) || "",
+                           status: r && r.status, error: r && r.error }, location.origin);
+    });
+  });
+
   window.addEventListener("message", function (ev) {
     if (ev.source !== window || !ev.data || ev.data.source !== TAG || ev.data.type !== "subs") return;
     var m = ev.data;

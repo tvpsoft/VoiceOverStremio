@@ -39,6 +39,29 @@
     window.postMessage(msg, location.origin);
   }
 
+  // Fetch through the extension (content.js -> background.js), out of reach of in-page blockers.
+  var pending = {}, nextId = 1;
+  function extFetch(url) {
+    var id = nextId++;
+    return new Promise(function (resolve) {
+      pending[id] = resolve;
+      window.postMessage({ source: TAG, type: "fetch", id: id, url: url }, location.origin);
+      setTimeout(function () { if (pending[id]) { delete pending[id]; resolve({ body: "", error: "timeout" }); } }, 10000);
+    });
+  }
+
+  async function fetchText(url) {
+    var body = "", status = 0;
+    try {
+      var r = await origFetch(url, { credentials: "include" });
+      status = r.status;
+      body = r.ok ? await r.text() : "";
+    } catch (e) { status = String(e); }
+    if (body) return { body: body, how: "page " + status };
+    var x = await extFetch(url);
+    return { body: x.body || "", how: "page " + status + " -> extension " + (x.status || x.error) };
+  }
+
   function player() { return document.getElementById("movie_player"); }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
@@ -78,8 +101,8 @@
       var list = (pr.captions && pr.captions.playerCaptionsTracklistRenderer) || {};
       var c = lib.pickTrack(list.captionTracks, list.translationLanguages);
       if (!c) {
-        send({ type: "subs", videoId: videoId, title: title, url: location.href, cues: [], error: "none" });
-        done = videoId;
+        step("no usable track");
+        giveUpLater(videoId, title, "none");
         return;
       }
       step("track " + JSON.stringify(c) + " captured-already=" + !!captured[videoId]);
@@ -99,20 +122,15 @@
         var url = await waitFor(function () { return captured[videoId]; }, 10000, 200);
         step(url ? "url captured" + (url.indexOf("pot=") === -1 ? " (no token)" : "") : "no timedtext request seen");
         if (!url) continue;
-        var r = await origFetch(lib.timedtextUrl(url, c), { credentials: "include" });
-        var body = r.ok ? await r.text() : "";
-        cues = body ? lib.json3ToCues(JSON.parse(body)) : [];
+        var got = await fetchText(lib.timedtextUrl(url, c));
+        var body = got.body;
+        cues = lib.parseJson3(body);
         error = "empty";
-        step("fetch " + r.status + " bytes=" + body.length + " cues=" + cues.length);
+        step("fetch " + got.how + " bytes=" + body.length + " cues=" + cues.length);
         if (currentId() !== videoId) return;
       }
       if (!cues.length) {
-        var f = failed[videoId] || { n: 0 };
-        failed[videoId] = { at: Date.now(), n: f.n + 1 };
-        if (f.n + 1 >= ATTEMPTS) {
-          done = videoId; // tell the user only once we really give up
-          send({ type: "subs", videoId: videoId, title: title, url: location.href, cues: [], error: error });
-        }
+        giveUpLater(videoId, title, error);
         return;
       }
       if (!showCaptions && !wasOn) p.setOption("captions", "track", {});
@@ -122,9 +140,20 @@
       send({ type: "subs", videoId: videoId, title: title, url: location.href, cues: cues,
              label: lib.sourceLabel(c), error: "" });
     } catch (e) {
-      send({ type: "subs", videoId: videoId, title: "", url: location.href, cues: [], error: String(e) });
+      step("error " + e);
+      giveUpLater(videoId, "", "blocked"); // never retry faster than the 20 s pause
     } finally {
       if (loading === videoId) loading = "";
+    }
+  }
+
+  // Retry a failed video a little later; tell the user only once we really give up.
+  function giveUpLater(videoId, title, error) {
+    var f = failed[videoId] || { n: 0 };
+    failed[videoId] = { at: Date.now(), n: f.n + 1 };
+    if (f.n + 1 >= ATTEMPTS) {
+      done = videoId;
+      send({ type: "subs", videoId: videoId, title: title, url: location.href, cues: [], error: error });
     }
   }
 
@@ -147,7 +176,12 @@
   window.addEventListener("message", function (ev) {
     if (ev.source !== window || !ev.data || ev.data.source !== TAG + "-content") return;
     if (ev.data.type === "settings") showCaptions = ev.data.showCaptions !== false;
-    if (ev.data.type === "reload") { done = ""; check(); }
+    if (ev.data.type === "reload") { done = ""; failed = {}; check(); }
+    if (ev.data.type === "fetched" && pending[ev.data.id]) {
+      var resolve = pending[ev.data.id];
+      delete pending[ev.data.id];
+      resolve(ev.data);
+    }
   });
   console.info("[VoiceOver] page script ready");
   document.addEventListener("yt-navigate-finish", check);

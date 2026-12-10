@@ -89,3 +89,17 @@ test("betterCapture keeps a URL with the player's token over one without", () =>
   const tok2 = tok.replace("XYZ", "NEW");
   assert.strictEqual(lib.betterCapture(tok, tok2), tok2); // newest token wins
 });
+
+test("isTimedtextUrl only accepts YouTube's subtitle endpoint", () => {
+  assert.ok(lib.isTimedtextUrl("https://www.youtube.com/api/timedtext?v=a&lang=en&fmt=json3"));
+  assert.ok(!lib.isTimedtextUrl("https://evil.example/api/timedtext?v=a"));
+  assert.ok(!lib.isTimedtextUrl("https://www.youtube.com/youtubei/v1/player"));
+  assert.ok(!lib.isTimedtextUrl("http://www.youtube.com/api/timedtext?v=a"));
+  assert.ok(!lib.isTimedtextUrl("not a url"));
+});
+
+test("parseJson3 turns a non-subtitle answer into no cues instead of throwing", () => {
+  assert.deepStrictEqual(lib.parseJson3("<html>sorry</html>"), []);
+  assert.deepStrictEqual(lib.parseJson3(""), []);
+  assert.strictEqual(lib.parseJson3(JSON.stringify({ events: [{ tStartMs: 0, dDurationMs: 1000, segs: [{ utf8: "Xin chào" }] }] })).length, 1);
+});

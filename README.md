@@ -161,6 +161,7 @@ The settings file is optional: `~/.config/voiceover-stremio/config.toml`. Any ke
 - One IINA window at a time: two windows share one companion session.
 - Films in IINA: only Vietnamese subtitles are read; there is no translation. YouTube uses its own auto-translation.
 - YouTube: one tab at a time has the voice-over (the tab that plays last takes it).
+- Ad blockers (AdGuard and others) can break YouTube's own subtitles. The extension then fetches the subtitle itself, so the voice-over usually still works; if a video still says "Phụ đề YouTube trống", turn the blocker off for youtube.com.
 - More in [docs/project-roadmap.md](docs/project-roadmap.md).
 
 ## Development

@@ -8,6 +8,7 @@
 - One player owns the session (`client` field): IINA open in the background no longer cancels a YouTube voice-over; IINA takes it back when playback resumes. Tabs no longer steal it from each other.
 - Firefox: the companion answers CORS (incl. private-network preflight) for browser-extension origins only, so Firefox extensions can reach it; the pop-up asks for missing site access.
 - YouTube subtitles no longer fail for good when the first caption request seen has no player token (often on Firefox): prefer token URLs, retry up to 3 times, retry the video after 20 s.
+- YouTube with ad blockers (AdGuard): when the page's own subtitle request is blocked or comes back empty, the extension fetches it itself (background, YouTube host permission). Non-subtitle answers no longer cause a retry every second; failed videos retry at most 3 times, 20 s apart (also when no track is listed yet).
 - Menu "Khởi động lại" relaunches the app bundle (keeps the menu bar icon).
 
 ## 0.2.0 — 2026-12-10
