@@ -60,6 +60,12 @@ Nếu bạn đã cài IINA hoặc Stremio từ trước thì Homebrew sẽ báo 
 
 ## Bước 5. Tải và cài VoiceOver Stremio
 
+> **Cách nhanh:** một lệnh làm thay Bước 3 và phần còn lại của Bước 5 (vẫn cần Homebrew ở Bước 2 và chỉnh Stremio ở Bước 4):
+> ```bash
+> curl -fsSL https://raw.githubusercontent.com/tvpsoft/VoiceOverStremio/main/scripts/bootstrap.sh | bash
+> ```
+> Nếu dùng lệnh này, bỏ qua phần còn lại của Bước 5 và chuyển sang Bước 6.
+
 ```bash
 cd ~
 git clone https://github.com/tvpsoft/VoiceOverStremio.git

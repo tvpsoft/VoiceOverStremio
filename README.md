@@ -1,6 +1,17 @@
-# VoiceOver Stremio
+<p align="center">
+  <img src="docs/images/icon.png" width="128" alt="VoiceOver Stremio icon">
+</p>
 
-**English** · [Tiếng Việt](README.vi.md)
+<h1 align="center">VoiceOver Stremio</h1>
+
+<p align="center">
+  Vietnamese voice-over for Stremio films in IINA, read aloud on your Mac.<br>
+  <a href="https://github.com/tvpsoft/VoiceOverStremio/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/tvpsoft/VoiceOverStremio"></a>
+  <img alt="macOS Apple silicon" src="https://img.shields.io/badge/macOS-Apple%20silicon-black?logo=apple">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
+
+<p align="center"><b>English</b> · <a href="README.vi.md">Tiếng Việt</a></p>
 
 VoiceOver Stremio reads Vietnamese subtitles aloud as a voice-over, the way Vietnamese TV dubs films ("thuyết minh"). It works while you watch Stremio content in [IINA](https://iina.io) on a Mac. The voice is generated on your own machine with [VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS); nothing is sent to a cloud TTS service.
 
@@ -12,14 +23,21 @@ VoiceOver Stremio reads Vietnamese subtitles aloud as a voice-over, the way Viet
 
 > This is an independent hobby project. It is not affiliated with Stremio, IINA, OpenSubtitles or VieNeu-TTS.
 
+## Quick install
+
+On an Apple silicon Mac with [Homebrew](https://brew.sh), paste this into Terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/tvpsoft/VoiceOverStremio/main/scripts/bootstrap.sh | bash
+```
+
+It installs what is missing (uv, Node.js, git, IINA, Stremio), downloads the project to `~/VoiceOverStremio`, installs the voice program and the **VoiceOver Stremio** menu bar app, and opens the IINA plugin for you to install. Run the same command again to update.
+
+Never used Terminal? The **[beginner's install guide](docs/install-guide.md)** goes step by step. The IINA plugin alone is also on the [Releases page](https://github.com/tvpsoft/VoiceOverStremio/releases/latest), but it needs the voice program installed by the command above.
+
 ## How it works
 
-```
-Stremio ──opens──▶ IINA ──plugin: file, position, speed──▶ companion (Python, 127.0.0.1:47811)
-                    ▲                                         │ finds Vietnamese subtitles (OpenSubtitles via Stremio)
-                    │                                         │ synthesizes speech ahead of time (VieNeu-TTS)
-                    └──── subtitle track, lower film audio ◀──┘ plays the voice in time with the film
-```
+<p align="center"><img src="docs/images/architecture.svg" width="760" alt="Stremio opens the film in IINA; the IINA plugin reports playback to the VoiceOver Stremio app, which fetches Vietnamese subtitles from OpenSubtitles, synthesizes the voice with VieNeu-TTS and plays it on your speakers or headphones"></p>
 
 There are two parts:
 
@@ -36,9 +54,9 @@ See [docs/system-architecture.md](docs/system-architecture.md) for the details.
 - [uv](https://docs.astral.sh/uv/) (`brew install uv`)
 - Node.js, to build the plugin and run its tests
 
-## Install
+## Install from source
 
-New to Terminal or Homebrew? Follow the step-by-step **[beginner's install guide](docs/install-guide.md)** instead.
+This is what the quick install does, step by step.
 
 ```bash
 git clone https://github.com/tvpsoft/VoiceOverStremio.git
@@ -75,15 +93,9 @@ The timing offset is saved separately for each audio device, so speakers and Blu
 
 `scripts/install.sh` also creates **VoiceOver Stremio.app** (in `/Applications`) and starts it. It runs the companion in the background with an icon in the macOS menu bar, so no Terminal window is needed. The plugin opens it by itself when you play a film.
 
-```
-🎙 VoiceOver Stremio
-   ● Đang chạy · Hải Đăng · Galaxy Buds3     status · voice · audio device
-   Phim: Resident.Alien.S01E03…              film playing
-   ✓ Thuyết minh bật                         voice-over on/off
-   Giọng đọc ▸                               25 voices
-   ✓ Mở cùng máy Mac                         start at login
-   Mở nhật ký · Khởi động lại · Thoát        open log · restart · quit
-```
+<p align="center"><img src="docs/images/menu.svg" width="420" alt="Menu of the VoiceOver Stremio menu bar icon: status, film, voice-over on/off, voice, open at login, open log, restart, quit"></p>
+
+The menu (in Vietnamese) shows: status · voice · audio device; the film playing; voice-over on/off (**Thuyết minh bật**); the voice (**Giọng đọc**, 25 voices); start at login (**Mở cùng máy Mac**); open log, restart, quit.
 
 The icon shows the state: hourglass while the voice model loads, waveform when ready (filled while speaking), crossed-out speaker when the voice-over is off, warning triangle on an error. The log is in `~/Library/Logs/VoiceOverStremio/companion.log`.
 

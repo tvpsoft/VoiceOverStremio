@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <rect width="880" height="300" rx="16" fill="#f6f8fa"/>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#57606a"/></marker>
+    <linearGradient id="g" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#1ca3db"/><stop offset="1" stop-color="#6b54ed"/></linearGradient>
+  </defs>
+  <g font-size="15" fill="#24292f">
+    <rect x="30" y="110" width="150" height="80" rx="12" fill="#fff" stroke="#d0d7de"/>
+    <text x="105" y="145" text-anchor="middle" font-weight="600">Stremio</text>
+    <text x="105" y="168" text-anchor="middle" font-size="12" fill="#57606a">chọn phim, bấm Play</text>
+
+    <rect x="220" y="110" width="180" height="80" rx="12" fill="#fff" stroke="#d0d7de"/>
+    <text x="310" y="140" text-anchor="middle" font-weight="600">IINA</text>
+    <text x="310" y="162" text-anchor="middle" font-size="12" fill="#57606a">+ plugin VoiceOver</text>
+    <text x="310" y="178" text-anchor="middle" font-size="12" fill="#57606a">phụ đề · giảm tiếng phim</text>
+
+    <rect x="520" y="90" width="210" height="120" rx="12" fill="url(#g)"/>
+    <text x="625" y="125" text-anchor="middle" font-weight="700" fill="#fff">VoiceOver Stremio.app</text>
+    <text x="625" y="148" text-anchor="middle" font-size="12" fill="#fff">thanh menu · 127.0.0.1:47811</text>
+    <text x="625" y="168" text-anchor="middle" font-size="12" fill="#fff">VieNeu-TTS (chạy trên máy)</text>
+    <text x="625" y="188" text-anchor="middle" font-size="12" fill="#fff">canh giờ · phát giọng đọc</text>
+
+    <rect x="740" y="40" width="120" height="56" rx="12" fill="#fff" stroke="#d0d7de"/>
+    <text x="800" y="64" text-anchor="middle" font-size="13" font-weight="600">OpenSubtitles</text>
+    <text x="800" y="82" text-anchor="middle" font-size="11" fill="#57606a">phụ đề tiếng Việt</text>
+
+    <rect x="740" y="204" width="120" height="56" rx="12" fill="#fff" stroke="#d0d7de"/>
+    <text x="800" y="228" text-anchor="middle" font-size="13" font-weight="600">Loa / tai nghe</text>
+    <text x="800" y="246" text-anchor="middle" font-size="11" fill="#57606a">giọng thuyết minh</text>
+  </g>
+  <g stroke="#57606a" stroke-width="2" fill="none" marker-end="url(#a)">
+    <path d="M180 150H216"/>
+    <path d="M400 135H516"/>
+    <path d="M516 168H404"/>
+    <path d="M730 104L738 96"/>
+    <path d="M730 196L738 204"/>
+  </g>
+  <g font-size="11" fill="#57606a" text-anchor="middle">
+    <text x="458" y="127">vị trí phát</text>
+    <text x="458" y="186">phụ đề, mức tiếng</text>
+  </g>
+</svg>

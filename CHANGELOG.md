@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-10
 
+- One-line installer `scripts/bootstrap.sh` (installs missing tools, downloads, installs, updates). / Lệnh cài một dòng.
+- README with app icon, diagram and menu illustration.
 - Menu bar app `VoiceOver Stremio.app` (native launcher embedding Python, so macOS shows its menu bar icon under the app's own name; app icon included): runs the companion in the background with a status icon (state, film, on/off, voice, start at login, log, restart, quit). The plugin opens it when a film plays. / App trên thanh menu, chạy ngầm, không cần Terminal.
 - The voice choice is shared by the menu bar and the IINA plugin preferences, and saved to `config.toml`.
 - `-v` no longer floods the log with third-party debug lines.

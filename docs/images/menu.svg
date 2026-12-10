@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 330" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14">
+  <rect width="420" height="330" rx="14" fill="#e9ecef"/>
+  <rect x="0" y="0" width="420" height="34" rx="14" fill="#3a3f44"/>
+  <rect x="0" y="20" width="420" height="14" fill="#3a3f44"/>
+  <g fill="#fff" transform="translate(250 9)">
+    <rect x="0" y="5" width="2.5" height="6" rx="1.2"/><rect x="4.5" y="1" width="2.5" height="14" rx="1.2"/><rect x="9" y="3" width="2.5" height="10" rx="1.2"/><rect x="13.5" y="0" width="2.5" height="16" rx="1.2"/><rect x="18" y="4" width="2.5" height="8" rx="1.2"/>
+  </g>
+  <text x="300" y="22" fill="#fff" font-size="13">Jeu. 10 déc.  20:30</text>
+  <rect x="40" y="42" width="340" height="276" rx="10" fill="#fbfbfd" stroke="#c9ccd1"/>
+  <g fill="#1d1d1f">
+    <text x="60" y="70" fill="#86868b">● Đang chạy · Hải Đăng · Galaxy Buds3</text>
+    <text x="60" y="96" fill="#86868b">Phim: Resident.Alien.S01E03.1080p…</text>
+    <line x1="52" y1="110" x2="368" y2="110" stroke="#d2d2d7"/>
+    <text x="46" y="134">✓</text><text x="60" y="134">Thuyết minh bật</text>
+    <text x="60" y="160">Giọng đọc</text><text x="356" y="160" fill="#86868b">›</text>
+    <line x1="52" y1="174" x2="368" y2="174" stroke="#d2d2d7"/>
+    <text x="46" y="198">✓</text><text x="60" y="198">Mở cùng máy Mac</text>
+    <text x="60" y="224">Mở nhật ký</text>
+    <text x="60" y="250">Khởi động lại</text>
+    <text x="60" y="276">Thoát</text>
+  </g>
+  <text x="210" y="306" text-anchor="middle" font-size="11" fill="#86868b">minh hoạ menu</text>
+</svg>

@@ -1,6 +1,17 @@
-# VoiceOver Stremio
+<p align="center">
+  <img src="docs/images/icon.png" width="128" alt="Biểu tượng VoiceOver Stremio">
+</p>
 
-[English](README.md) · **Tiếng Việt**
+<h1 align="center">VoiceOver Stremio</h1>
+
+<p align="center">
+  Thuyết minh tiếng Việt cho phim Stremio xem bằng IINA, đọc ngay trên máy Mac.<br>
+  <a href="https://github.com/tvpsoft/VoiceOverStremio/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/tvpsoft/VoiceOverStremio"></a>
+  <img alt="macOS Apple silicon" src="https://img.shields.io/badge/macOS-Apple%20silicon-black?logo=apple">
+  <a href="LICENSE"><img alt="Giấy phép MIT" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
+
+<p align="center"><a href="README.md">English</a> · <b>Tiếng Việt</b></p>
 
 VoiceOver Stremio đọc phụ đề tiếng Việt thành tiếng thuyết minh khi bạn xem phim Stremio bằng [IINA](https://iina.io) trên Mac. Giọng đọc do [VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS) tạo ngay trên máy bạn; không gửi gì lên dịch vụ đọc trên mạng.
 
@@ -12,14 +23,21 @@ VoiceOver Stremio đọc phụ đề tiếng Việt thành tiếng thuyết minh
 
 > Đây là dự án cá nhân, độc lập; không liên kết với Stremio, IINA, OpenSubtitles hay VieNeu-TTS.
 
+## Cài nhanh
+
+Trên máy Mac chip Apple đã có [Homebrew](https://brew.sh), dán lệnh này vào Terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/tvpsoft/VoiceOverStremio/main/scripts/bootstrap.sh | bash
+```
+
+Lệnh này cài những thứ còn thiếu (uv, Node.js, git, IINA, Stremio), tải dự án về `~/VoiceOverStremio`, cài chương trình đọc và app **VoiceOver Stremio** trên thanh menu, rồi mở plugin IINA để bạn bấm cài. Chạy lại đúng lệnh này để cập nhật.
+
+Chưa dùng Terminal bao giờ? Xem **[hướng dẫn cài đặt từng bước cho người mới](docs/install-guide.vi.md)**. Riêng plugin IINA cũng có trên [trang Releases](https://github.com/tvpsoft/VoiceOverStremio/releases/latest), nhưng cần cài chương trình đọc bằng lệnh trên.
+
 ## Cách hoạt động
 
-```
-Stremio ──mở──▶ IINA ──plugin: file, vị trí, tốc độ phát──▶ chương trình phụ (Python, 127.0.0.1:47811)
-                 ▲                                            │ tìm phụ đề tiếng Việt (OpenSubtitles qua Stremio)
-                 │                                            │ tạo giọng đọc trước (VieNeu-TTS)
-                 └──── track phụ đề, giảm tiếng phim ◀────────┘ phát giọng đọc khớp với phim
-```
+<p align="center"><img src="docs/images/architecture.svg" width="760" alt="Stremio mở phim bằng IINA; plugin IINA báo vị trí phát cho app VoiceOver Stremio, app tải phụ đề tiếng Việt từ OpenSubtitles, tạo giọng bằng VieNeu-TTS và phát ra loa hoặc tai nghe"></p>
 
 Dự án có hai phần:
 
@@ -36,9 +54,9 @@ Chi tiết xem [docs/system-architecture.md](docs/system-architecture.md).
 - [uv](https://docs.astral.sh/uv/) (`brew install uv`)
 - Node.js, để build plugin và chạy test
 
-## Cài đặt
+## Cài từ mã nguồn
 
-Chưa quen Terminal hay Homebrew? Hãy làm theo **[hướng dẫn cài đặt từng bước cho người mới](docs/install-guide.vi.md)**.
+Đây là các bước lệnh cài nhanh làm thay bạn.
 
 ```bash
 git clone https://github.com/tvpsoft/VoiceOverStremio.git
@@ -75,15 +93,7 @@ Lần đầu chạy, chương trình phụ tải model VieNeu về (khoảng 30 
 
 `scripts/install.sh` còn tạo **VoiceOver Stremio.app** (trong `/Applications`) và mở nó. App chạy chương trình phụ ngầm, có biểu tượng trên thanh menu của Mac, nên không cần mở Terminal. Khi bạn phát phim, plugin cũng tự mở app nếu nó chưa chạy.
 
-```
-🎙 VoiceOver Stremio
-   ● Đang chạy · Hải Đăng · Galaxy Buds3     trạng thái · giọng · thiết bị âm thanh
-   Phim: Resident.Alien.S01E03…              phim đang phát
-   ✓ Thuyết minh bật                         bật/tắt thuyết minh
-   Giọng đọc ▸                               25 giọng
-   ✓ Mở cùng máy Mac                         tự chạy khi đăng nhập
-   Mở nhật ký · Khởi động lại · Thoát
-```
+<p align="center"><img src="docs/images/menu.svg" width="420" alt="Menu của biểu tượng VoiceOver Stremio trên thanh menu"></p>
 
 Biểu tượng cho biết trạng thái: đồng hồ cát khi đang nạp giọng đọc, sóng âm khi sẵn sàng (tô đặc khi đang đọc), loa gạch chéo khi tắt thuyết minh, tam giác cảnh báo khi có lỗi. Nhật ký nằm ở `~/Library/Logs/VoiceOverStremio/companion.log`.
 

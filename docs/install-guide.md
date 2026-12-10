@@ -60,6 +60,12 @@ If IINA or Stremio is already installed, Homebrew says so; that is fine.
 
 ## Step 5. Download and install VoiceOver Stremio
 
+> **Shortcut:** one command does Step 3 and the rest of Step 5 (you still need Homebrew from Step 2 and the Stremio setup from Step 4):
+> ```bash
+> curl -fsSL https://raw.githubusercontent.com/tvpsoft/VoiceOverStremio/main/scripts/bootstrap.sh | bash
+> ```
+> If you use it, skip the rest of Step 5 and go to Step 6.
+
 ```bash
 cd ~
 git clone https://github.com/tvpsoft/VoiceOverStremio.git
