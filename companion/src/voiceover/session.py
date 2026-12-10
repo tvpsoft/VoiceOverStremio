@@ -29,6 +29,7 @@ from voiceover.tts.engine import TTSEngine
 
 log = logging.getLogger(__name__)
 
+_SUB_EXTS = {".srt", ".vtt", ".ass", ".ssa", ".sub"}
 OSD_SEARCHING = "Đang tìm phụ đề tiếng Việt…"
 OSD_LOADED = "Đã tải phụ đề: {}"
 OSD_NOT_FOUND = "Không tìm thấy phụ đề tiếng Việt — hãy chọn phụ đề trong IINA"
@@ -95,6 +96,8 @@ class Session:
         # sub_file from the first /state is a baseline (preselected/sidecar): only a later
         # change means the user picked a subtitle for us.
         self._sub_seen: Any = _UNSET
+        self._own_sub: str | None = None  # file we saved for IINA to display
+        self._show_sub: str | None = None  # pending: tell the plugin to load it
         self._manual = False
         self._enabled: bool | None = None
         self._last_state_at: float | None = None
@@ -212,10 +215,38 @@ class Session:
             if found is None:
                 self._osd.append(OSD_NOT_FOUND)
                 return
-        cues, sha, name = found
-        self._install(cues, sha, epoch=epoch, manual=False, osd=OSD_LOADED.format(name))
+        cues, sha, name, data = found
+        if self._install(cues, sha, epoch=epoch, manual=False, osd=OSD_LOADED.format(name)):
+            path = self._save_for_display(sha, name, data)
+            if path is not None:
+                with self._lock:
+                    if epoch == self._epoch:
+                        self._own_sub = self._show_sub = path
 
-    def _fetch_subtitles(self, url: str, title: str | None) -> tuple[list[Cue], str, str] | None:
+    def _save_for_display(self, sha: str, name: str, data: bytes) -> str | None:
+        """Write the downloaded subtitle where IINA can load it; None on failure."""
+        ext = Path(name).suffix.lower()
+        if ext not in _SUB_EXTS:
+            ext = ".srt"
+        path = Path(self._cfg.cache_dir) / "subs" / f"{sha[:16]}{ext}"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.exists():
+                tmp = path.with_suffix(path.suffix + ".tmp")
+                tmp.write_bytes(data)
+                tmp.replace(path)
+        except OSError as e:
+            log.warning("cannot save subtitle for display: %s", e)
+            return None
+        return str(path)
+
+    def take_sub_to_show(self) -> str | None:
+        """Path of a downloaded subtitle the player should load and select, once."""
+        with self._lock:
+            path, self._show_sub = self._show_sub, None
+        return path
+
+    def _fetch_subtitles(self, url: str, title: str | None) -> tuple[list[Cue], str, str, bytes] | None:
         filename = resolve_filename(url, title, self._client)
         if not filename:
             log.info("no filename for %s", url)
@@ -236,7 +267,7 @@ class Session:
                 log.warning("subtitle %s unusable: %s", entry.id, e)
                 continue
             if cues:
-                return cues, _sha(data), entry.file_name or entry.release_name or entry.id
+                return cues, _sha(data), entry.file_name or entry.release_name or entry.id, data
         return None
 
     def _load_manual(self, path: str) -> None:
@@ -300,7 +331,9 @@ class Session:
     ) -> tuple[bool, list[str]]:
         now = self._now() if now is None else now
         with self._lock:
-            changed = self._sub_seen is not _UNSET and sub_file != self._sub_seen
+            changed = (
+                self._sub_seen is not _UNSET and sub_file != self._sub_seen and sub_file != self._own_sub
+            )
             self._sub_seen = sub_file
         if changed and sub_file:
             self._load_manual(sub_file)

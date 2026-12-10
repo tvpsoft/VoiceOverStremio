@@ -108,13 +108,13 @@ def http_client(subtitles=None, sub_bytes=SRT):
 
 
 @pytest.fixture
-def make_session():
+def make_session(tmp_path):
     made = []
 
     def build(engine=FakeEngine(), **kw):
         out = FakeOutput()
         s = Session(
-            Config(),
+            Config(cache_dir=tmp_path / "cache"),
             out,
             kw.pop("client", None) or http_client(),
             engine=engine,
@@ -419,3 +419,32 @@ def test_http_sub_file_fetched_with_shared_client(make_session):
     assert osd == ["Đang dùng phụ đề: Phim.Viet.srt"]
     s.drain()
     assert [c.text for c in s.generator.cues] == ["Tai tu mang"]
+
+
+def test_found_subtitle_is_offered_to_player_once(make_session, tmp_path):
+    s, _ = make_session()
+    s.start(VIDEO_URL, None)
+    s.on_state(state(0.0), None, True, now=0.0)
+    path = s.take_sub_to_show()
+    assert path is not None and path.endswith(".srt")
+    assert path.startswith(str(tmp_path / "cache" / "subs"))
+    with open(path, "rb") as f:
+        assert f.read() == SRT
+    assert s.take_sub_to_show() is None  # only once
+
+
+def test_own_displayed_subtitle_is_not_a_manual_switch(make_session):
+    s, _ = make_session()
+    s.start(VIDEO_URL, None)
+    s.on_state(state(0.0), None, True, now=0.0)
+    gen = s.generator
+    path = s.take_sub_to_show()
+    _, osd = s.on_state(state(0.5), path, True, now=0.5)  # IINA selected our file
+    assert osd == [] and s.generator is gen
+
+
+def test_no_subtitle_offered_when_not_found(make_session):
+    s, _ = make_session(client=http_client(subtitles=[]))
+    s.start(VIDEO_URL, None)
+    s.on_state(state(0.0), None, True, now=0.0)
+    assert s.take_sub_to_show() is None

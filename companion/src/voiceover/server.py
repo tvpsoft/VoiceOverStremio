@@ -118,7 +118,12 @@ def _state(session: Any, body: dict[str, Any]) -> dict[str, Any]:
     if st.speed <= 0:
         raise BadRequest("speed must be > 0")
     speaking, osd = session.on_state(st, _opt_str(body, "sub_file"), _bool(body, "enabled"))
-    return {"speaking": bool(speaking), "osd": list(osd)}
+    out: dict[str, Any] = {"speaking": bool(speaking), "osd": list(osd)}
+    take = getattr(session, "take_sub_to_show", None)
+    path = take() if take is not None else None
+    if path:
+        out["sub_add"] = path
+    return out
 
 
 def _offset(session: Any, body: dict[str, Any]) -> dict[str, Any]:

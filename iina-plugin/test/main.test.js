@@ -9,7 +9,7 @@ const main = fs.readFileSync(path.join(__dirname, "../src/main.src.js"), "utf8")
 const flush = () => new Promise((r) => setImmediate(r));
 
 function setup(opts = {}) {
-  const posts = [], osd = [], handlers = {}, timers = [], sets = [];
+  const posts = [], osd = [], handlers = {}, timers = [], sets = [], commands = [];
   let healthOk = opts.healthOk !== false;
   let volume = 100;
   const status = { position: 1, paused: false, speed: 1, url: "http://x/a.mkv", title: "A" };
@@ -21,6 +21,7 @@ function setup(opts = {}) {
       getNumber: (k) => (k === "volume" ? volume : 0),
       getNative: () => [],
       set: (k, v) => { if (k === "volume") { volume = v; sets.push(v); } },
+      command: (name, args) => { commands.push([name, args]); },
     },
     event: { on: (n, f) => { handlers[n] = f; } },
     http: {
@@ -48,7 +49,7 @@ function setup(opts = {}) {
   vm.runInContext(lib + "\n" + main, ctx);
   const interval = () => timers.find((t) => t.iv && t.on);
   return {
-    posts, osd, handlers, timers, status, sets, pending, stopPending,
+    posts, osd, handlers, timers, status, sets, pending, stopPending, commands,
     volume: () => volume, setHealth: (v) => { healthOk = v; },
     tick: () => interval().fn(),
     hasInterval: () => !!interval(),
@@ -150,4 +151,14 @@ test("hung /stop delays the next /session by at most ~1 s", async () => {
   cap.fn();
   for (let i = 0; i < 6; i++) await flush();
   assert.strictEqual(t.posts.filter((p) => p.path === "/session").length, 2);
+});
+
+test("sub_add in /state reply loads and selects the subtitle in IINA", async () => {
+  const t = setup({ respond: (p) => (p === "/state"
+    ? { statusCode: 200, data: { speaking: false, osd: [], sub_add: "/c/subs/a.srt" } }
+    : { statusCode: 200, data: {} }) });
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  t.tick(); await flush(); await flush();
+  assert.strictEqual(JSON.stringify(t.commands), JSON.stringify([["sub-add", ["/c/subs/a.srt", "select", "Tiếng Việt"]]]));
 });

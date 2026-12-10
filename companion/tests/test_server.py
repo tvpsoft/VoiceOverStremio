@@ -20,6 +20,12 @@ class FakeSession:
         self.calls.append(("state", st, sub_file, enabled))
         return True, ["hello"]
 
+    show = None
+
+    def take_sub_to_show(self):
+        path, self.show = self.show, None
+        return path
+
     def adjust_offset(self, delta_ms):
         self.calls.append(("offset", delta_ms))
         return "Fake Speakers", 40 + delta_ms
@@ -86,3 +92,12 @@ def test_health_includes_duck_ratio_from_config():
     s = Session(Config(duck_ratio=0.5), object(), None, cache=object())
     assert _health(s, {}) == {"ok": True, "engine": "loading", "duck_ratio": 0.5}
     assert _health(None, {}) == {"ok": True, "engine": "loading"}  # session not attached yet
+
+
+def test_state_returns_sub_add_once(server):
+    client, session = server
+    session.show = "/tmp/cache/subs/abc.srt"
+    body = {"position": 1.0, "paused": False, "speed": 1.0, "sub_delay": 0.0,
+            "sub_file": None, "enabled": True}
+    assert client.post("/state", json=body).json()["sub_add"] == "/tmp/cache/subs/abc.srt"
+    assert "sub_add" not in client.post("/state", json=body).json()

@@ -128,6 +128,10 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
       safe(function () { ducker.update(!!d.speaking); });
       var osd = d.osd || [];
       for (var i = 0; i < osd.length; i++) (function (m) { safe(function () { core.osd(m); }); })(osd[i]);
+      if (typeof d.sub_add === "string" && d.sub_add) {
+        // Show the downloaded Vietnamese subtitle in IINA too (selected as the active track).
+        safe(function () { mpv.command("sub-add", [d.sub_add, "select", "Tiếng Việt"]); });
+      }
       if (!sessionOk && !sessionPending) {
         sessionPending = true; // re-POST /session once after a failed start
         postSession().then(function (ok) { sessionOk = ok; sessionPending = false; });
