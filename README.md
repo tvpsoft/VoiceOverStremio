@@ -38,6 +38,8 @@ See [docs/system-architecture.md](docs/system-architecture.md) for the details.
 
 ## Install
 
+New to Terminal or Homebrew? Follow the step-by-step **[beginner's install guide](docs/install-guide.md)** instead.
+
 ```bash
 git clone https://github.com/tvpsoft/VoiceOverStremio.git
 cd VoiceOverStremio

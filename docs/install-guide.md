@@ -1,0 +1,143 @@
+# Beginner's install guide
+
+**English** · [Tiếng Việt](install-guide.vi.md)
+
+This guide is for people who have never used Terminal. Go from top to bottom; each step is done once. It takes about 20–30 minutes, mostly waiting for downloads.
+
+When you are done, pressing Play on a film in Stremio opens it in IINA with Vietnamese subtitles and a Vietnamese voice-over.
+
+## What you need
+
+- A Mac with an Apple chip (M1, M2, M3, M4…). Check:  → About This Mac. The "Chip" line must say "Apple M…".
+- An Internet connection, to download the programs and the voice.
+- Your Mac login password.
+
+## Step 1. Open Terminal
+
+Terminal is where you type commands.
+
+1. Press `Cmd + Space`, type `Terminal`, press `Enter`.
+2. A text window opens. In the steps below, when you see a command box, **copy the whole box**, **paste it into Terminal** (`Cmd + V`) and press `Enter`.
+
+When Terminal asks for `Password:`, type your Mac login password and press `Enter`. **Nothing shows while you type**; that is normal.
+
+## Step 2. Install Homebrew
+
+Homebrew installs the other tools with one command each. If you already have it (`brew --version` prints a version number), skip this step.
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+Follow the on-screen text (press `Enter` to agree, type your password). At the end Homebrew prints **Next steps** with 2–3 commands starting with `echo` and `eval`. **Copy and run exactly those commands**, then close Terminal and open it again.
+
+Check:
+
+```bash
+brew --version
+```
+
+You should see `Homebrew 4…`.
+
+## Step 3. Install IINA, Stremio and the tools
+
+```bash
+brew install --cask iina stremio
+brew install uv node git
+```
+
+- **IINA**: the video player.
+- **Stremio**: the app that finds and plays films.
+- **uv**, **node**, **git**: tools used to install VoiceOver Stremio.
+
+If IINA or Stremio is already installed, Homebrew says so; that is fine.
+
+## Step 4. Set up Stremio
+
+1. Open **Stremio** and sign in (or create a free account).
+2. Install the subtitle addon: go to **Addons**, search for `OpenSubtitles`, press **Install**. Skip this if it is already installed.
+3. Make IINA the player: **Settings** (gear icon) → **Player** → **External player** (or "Play in external player") → **IINA**.
+
+## Step 5. Download and install VoiceOver Stremio
+
+```bash
+cd ~
+git clone https://github.com/tvpsoft/VoiceOverStremio.git
+cd VoiceOverStremio
+bash scripts/install.sh
+```
+
+This downloads the project into a `VoiceOverStremio` folder in your home folder, installs the companion program and builds the IINA plugin file. It takes a few minutes. When it finishes you see **Xong.** ("Done") and a line `Đã tạo: …/VoiceOver.iinaplugin-….iinaplgz` ("Created: …").
+
+> If macOS asks to install the "command line developer tools" when `git` runs, press **Install**, wait for it to finish, then run the box above again.
+
+## Step 6. Install the plugin in IINA
+
+```bash
+open ~/VoiceOverStremio/build/VoiceOver.iinaplugin-*.iinaplgz
+```
+
+1. IINA opens and asks whether to install the plugin: press **Install**. If IINA asks for permissions (show messages, network, read files), allow them.
+2. Go to **IINA → Settings… → Plugins**. **VoiceOver Stremio** must be in the list and **its checkbox must be ticked**. Tick it if it is not.
+3. Quit IINA completely (`Cmd + Q`).
+
+## Step 7. Try it
+
+1. Open Stremio, pick a film or an episode, press **Play**.
+2. The film opens in IINA. In the corner of the screen you see, in order:
+   - `Đang tìm phụ đề tiếng Việt…` ("Searching for Vietnamese subtitles…")
+   - `Đã tải phụ đề: <subtitle file name>` ("Subtitles downloaded")
+3. Vietnamese subtitles appear and the voice-over starts. The film's sound gets quieter while the voice speaks.
+
+**The first time** is slower: the program downloads the VieNeu voice from the Internet, which can take a few minutes. Lines spoken during that time are not read. After that, the voice loads in a few seconds.
+
+## Everyday use
+
+You do not need Terminal any more. Press Play in Stremio as usual; the plugin starts the voice program by itself.
+
+| Keys | Action |
+|---|---|
+| `Ctrl + Option + V` | Voice-over on/off |
+| `Ctrl + Option + [` | Voice a little earlier |
+| `Ctrl + Option + ]` | Voice a little later |
+
+With Bluetooth headphones (AirPods, Galaxy Buds…) the voice is usually late compared to the text. Press `Ctrl + Option + [` a few times until it matches. The setting is remembered separately for each headphone and speaker.
+
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| No message in the corner of the screen | Check Step 6, item 2: the plugin must be enabled. Quit IINA with `Cmd + Q` and open the film again. |
+| `Không kết nối được chương trình thuyết minh` ("Cannot reach the voice-over program") | Run `bash ~/VoiceOverStremio/scripts/install.sh` again, quit IINA (`Cmd + Q`), open the film again. |
+| `Không tìm thấy phụ đề tiếng Việt — hãy chọn phụ đề trong IINA` ("No Vietnamese subtitles found — pick one in IINA") | OpenSubtitles has no Vietnamese subtitles for this film. In IINA use **Subtitles → Find Online Subtitles** or **Load External Subtitle…** to load a Vietnamese one; the voice follows it. |
+| Subtitles but no voice | Wait a little longer (the first run downloads the voice). Check the Mac's volume and which speaker or headphone is selected. |
+| Voice out of step with the text | Adjust with `Ctrl + Option + [` or `]`. |
+
+Still stuck? In Terminal run the command below, open the film again and watch the text it prints:
+
+```bash
+~/.local/bin/voiceover-companion serve -v
+```
+
+Press `Ctrl + C` to stop it. You can [open an issue](https://github.com/tvpsoft/VoiceOverStremio/issues/new/choose) and paste that text (remove anything you do not want public).
+
+## Updating
+
+```bash
+cd ~/VoiceOverStremio
+git pull
+bash scripts/install.sh
+open build/VoiceOver.iinaplugin-*.iinaplgz
+```
+
+Then quit IINA (`Cmd + Q`) and open it again.
+
+## Uninstalling
+
+1. IINA → Settings… → Plugins → select **VoiceOver Stremio** → **Uninstall**.
+2. Run:
+
+```bash
+uv tool uninstall voiceover
+rm -rf ~/VoiceOverStremio ~/Library/Caches/VoiceOverStremio ~/.config/voiceover-stremio
+```

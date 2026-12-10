@@ -38,6 +38,8 @@ Chi tiết xem [docs/system-architecture.md](docs/system-architecture.md).
 
 ## Cài đặt
 
+Chưa quen Terminal hay Homebrew? Hãy làm theo **[hướng dẫn cài đặt từng bước cho người mới](docs/install-guide.vi.md)**.
+
 ```bash
 git clone https://github.com/tvpsoft/VoiceOverStremio.git
 cd VoiceOverStremio
