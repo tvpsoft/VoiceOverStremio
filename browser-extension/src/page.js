@@ -6,6 +6,7 @@
   "use strict";
   if (window.__voiceOverPage) return;
   window.__voiceOverPage = true;
+  document.documentElement.setAttribute("data-voiceover-page", "1");
 
   var lib = window.VoiceOverLib;
   var TAG = "voiceover-stremio";

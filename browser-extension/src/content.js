@@ -4,6 +4,24 @@
   "use strict";
   if (window.__voiceOverContent) return;
   window.__voiceOverContent = true;
+  document.documentElement.setAttribute("data-voiceover-content", "1");
+
+  // The page script normally runs from the manifest (world: MAIN). If this browser did not
+  // run it, inject it as page scripts instead.
+  setTimeout(function () {
+    if (document.documentElement.hasAttribute("data-voiceover-page")) return;
+    console.info("[VoiceOver] injecting page script");
+    ["lib.js", "page.js"].reduce(function (prev, file) {
+      return prev.then(function () {
+        return new Promise(function (resolve) {
+          var s = document.createElement("script");
+          s.src = chrome.runtime.getURL(file);
+          s.onload = s.onerror = function () { s.remove(); resolve(); };
+          (document.head || document.documentElement).appendChild(s);
+        });
+      });
+    }, Promise.resolve());
+  }, 1500);
 
   var TAG = "voiceover-stremio";
   var TICK_MS = 250;
