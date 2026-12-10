@@ -21,7 +21,12 @@ function setup(opts = {}) {
       getNumber: (k) => (k === "volume" ? volume : 0),
       getNative: () => [],
       set: (k, v) => { if (k === "volume") { volume = v; sets.push(v); } },
-      command: (name, args) => { commands.push([name, args]); },
+      command: (name, args) => {
+        commands.push([name, args]);
+        if (name === "af-command" && args[0] === "vo_duck" && args[1] === "volume") {
+          volume = Math.round(Number(args[2]) * 1000) / 10; sets.push(volume);
+        }
+      },
     },
     event: { on: (n, f) => { handlers[n] = f; } },
     http: {
@@ -77,8 +82,24 @@ test("late /state reply after window close does not change volume", async () => 
   assert.strictEqual(t.pending.length, 1);
   t.handlers["iina.window-will-close"]();
   t.pending[0](); for (let i = 0; i < 6; i++) await flush();
-  assert.strictEqual(t.sets.length, 0);
+  assert.ok(t.sets.every((v) => v === 100));
   assert.strictEqual(t.volume(), 100);
+});
+
+test("ducking uses the vo_duck audio filter, never the volume property", async () => {
+  const t = setup({ respond: (p) => (p === "/state" ? { statusCode: 200, data: { speaking: true, osd: [] } } : { statusCode: 200, data: {} }) });
+  let propSets = 0;
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  t.tick(); await flush();
+  for (let i = 0; i < 10; i++) {
+    const ramp = t.timers.filter((x) => x.ms === 40 && x.on);
+    for (const r of ramp) { r.on = false; r.fn(); }
+  }
+  const adds = t.commands.filter((c) => c[0] === "af");
+  assert.strictEqual(JSON.stringify(adds), JSON.stringify([["af", ["add", "@vo_duck:volume=volume=1"]]]));
+  assert.strictEqual(t.volume(), 30);
+  assert.strictEqual(t.handlers["mpv.volume.changed"], undefined);
 });
 
 test("no fail OSD while startup health polling unsettled", async () => {
@@ -160,5 +181,5 @@ test("sub_add in /state reply loads and selects the subtitle in IINA", async () 
   t.handlers["iina.file-loaded"]();
   for (let i = 0; i < 6; i++) await flush();
   t.tick(); await flush(); await flush();
-  assert.strictEqual(JSON.stringify(t.commands), JSON.stringify([["sub-add", ["/c/subs/a.srt", "select", "Tiếng Việt"]]]));
+  assert.strictEqual(JSON.stringify(t.commands.filter((c) => c[0] === "sub-add")), JSON.stringify([["sub-add", ["/c/subs/a.srt", "select", "Tiếng Việt"]]]));
 });

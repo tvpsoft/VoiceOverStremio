@@ -32,9 +32,27 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
     return http.post(base() + path, { headers: { "Content-Type": "application/json" }, data: body });
   }
 
+  // Duck through a labelled mpv audio filter, not the "volume" property: IINA shows a
+  // volume OSD on every property change, and the user's own volume stays untouched.
+  // Gain is in percent (100 = unchanged) so the ducker's rounding keeps its precision.
+  var DUCK_LABEL = "vo_duck";
+  var gain = 100;
+  function ensureDuckFilter() {
+    var af = safe(function () { return mpv.getNative("af"); });
+    var has = false;
+    if (Array.isArray(af)) {
+      for (var i = 0; i < af.length; i++) if (af[i] && af[i].label === DUCK_LABEL) has = true;
+    }
+    if (!has) safe(function () { mpv.command("af", ["add", "@" + DUCK_LABEL + ":volume=volume=1"]); });
+    gain = 100;
+    safe(function () { mpv.command("af-command", [DUCK_LABEL, "volume", "1"]); });
+  }
   var ducker = createDucker({
-    getVolume: function () { return mpv.getNumber("volume"); },
-    setVolume: function (v) { mpv.set("volume", v); },
+    getVolume: function () { return gain; },
+    setVolume: function (v) {
+      gain = v;
+      mpv.command("af-command", [DUCK_LABEL, "volume", String(v / 100)]);
+    },
     schedule: function (fn, ms) { return setTimeout(fn, ms); },
   });
   var reporter = createReporter({ osd: function (m) { safe(function () { core.osd(m); }); } });
@@ -155,12 +173,10 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
   safe(function () {
     event.on("iina.file-loaded", function () {
       safe(function () {
+        ensureDuckFilter();
         if (timer === null) timer = setInterval(function () { safe(tick); }, TICK_MS);
         startSession().catch(function () { reporter.fail(); });
       });
-    });
-    event.on("mpv.volume.changed", function () {
-      safe(function () { ducker.onUserVolume(mpv.getNumber("volume")); });
     });
     event.on("mpv.end-file", stopAll);
     event.on("iina.window-will-close", stopAll);

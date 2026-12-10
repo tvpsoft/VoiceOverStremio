@@ -20,7 +20,7 @@ Note: the subtitle found for the fake URL was matched by title/year only (a "mul
 Prep: Stremio -> Settings -> Player -> External player = IINA. Quit and restart IINA after linking (Preferences -> Plugins should list "VoiceOver Stremio"; grant permissions when asked). Shortcuts: toggle `Ctrl+Alt+v`, voice earlier `Ctrl+Alt+[`, later `Ctrl+Alt+]` (also in IINA Plugin menu).
 
 - [ ] a. Open a movie with VI subtitles in Stremio (e.g. Parasite 2019) -> IINA opens; OSD shows "searching" then "subtitle loaded".
-- [ ] b. Voice matches subtitle lines; movie audio ducks while speaking and returns afterwards (also: change volume manually while ducked -> new level kept).
+- [ ] b. Voice matches subtitle lines; movie audio ducks while speaking and returns afterwards, with no volume OSD and IINA's volume slider unchanged (ducking uses the `@vo_duck` audio filter).
 - [ ] c. Pause, seek forward, seek back, speed 1.5x -> voice stops/resyncs correctly.
 - [ ] d. Set `sub-delay` +1 s and -1 s -> voice follows the shift.
 - [ ] e. Mid-movie run `pkill -f voiceover-companion` -> volume back to normal, movie keeps playing, one OSD "Không kết nối được chương trình thuyết minh" only.

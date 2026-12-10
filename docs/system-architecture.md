@@ -10,7 +10,7 @@ Stremio --(URL phim)--> IINA + plugin JS --HTTP 127.0.0.1:47811--> companion (Py
 ## Plugin (IINA)
 - File mở: `POST /session` (url, title); tự khởi chạy `~/.local/bin/voiceover-companion serve` nếu chưa chạy.
 - Heartbeat `POST /state` (vị trí, pause, speed, sub-delay, track phụ đề); phản hồi `{speaking, osd[]}`.
-- `speaking` -> giảm/khôi phục âm lượng phim; không để kẹt ở mức giảm. `osd` -> hiển thị.
+- `speaking` -> giảm/khôi phục tiếng phim qua bộ lọc âm thanh mpv `@vo_duck` (`af-command`), không đụng thuộc tính `volume` nên IINA không hiện OSD âm lượng; không để kẹt ở mức giảm. `osd` -> hiển thị.
 - Đóng file: `POST /stop`. Companion lỗi: một OSD, phim vẫn chạy.
 - Phím: `Ctrl+Alt+v` bật/tắt, `Ctrl+Alt+[` / `]` chỉnh độ lệch +-50 ms.
 
