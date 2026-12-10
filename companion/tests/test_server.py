@@ -1,0 +1,77 @@
+import threading
+
+import httpx
+import pytest
+
+from voiceover.server import make_server
+
+
+class FakeSession:
+    engine_name = "fake-engine"
+
+    def __init__(self):
+        self.calls = []
+
+    def start(self, url, title):
+        self.calls.append(("start", url, title))
+
+    def on_state(self, st, sub_file, enabled):
+        self.calls.append(("state", st, sub_file, enabled))
+        return True, ["hello"]
+
+    def adjust_offset(self, delta_ms):
+        self.calls.append(("offset", delta_ms))
+        return "Fake Speakers", 40 + delta_ms
+
+    def stop(self):
+        self.calls.append(("stop",))
+
+
+@pytest.fixture
+def server():
+    session = FakeSession()
+    srv = make_server(session, 0)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    with httpx.Client(base_url=base, timeout=5) as client:
+        yield client, session
+    srv.shutdown()
+    srv.server_close()
+
+
+def test_server_endpoints_roundtrip(server):
+    client, session = server
+    assert client.get("/health").json() == {"ok": True, "engine": "fake-engine"}
+
+    r = client.post("/session", json={"url": "http://x/a.mkv", "title": None})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert session.calls[-1] == ("start", "http://x/a.mkv", None)
+
+    body = {"position": 12.5, "paused": False, "speed": 1.5, "sub_delay": -0.25,
+            "sub_file": "/tmp/a.srt", "enabled": True}
+    assert client.post("/state", json=body).json() == {"speaking": True, "osd": ["hello"]}
+    _, st, sub_file, enabled = session.calls[-1]
+    assert (st.position, st.paused, st.speed, st.sub_delay) == (12.5, False, 1.5, -0.25)
+    assert sub_file == "/tmp/a.srt" and enabled is True
+
+    assert client.post("/offset", json={"delta_ms": 10}).json() == {"device": "Fake Speakers", "offset_ms": 50}
+    assert client.post("/stop").json() == {"ok": True}
+    assert session.calls[-1] == ("stop",)
+
+
+def test_server_bad_requests_return_json_errors(server):
+    client, session = server
+    r = client.post("/state", content=b"not json")
+    assert r.status_code == 400 and r.json()["ok"] is False
+    r = client.post("/state", json={"position": 1})
+    assert r.status_code == 400 and r.json()["ok"] is False
+    assert client.get("/nope").status_code == 404
+
+    def boom(*a):
+        raise RuntimeError("kaput")
+
+    session.stop = boom
+    r = client.post("/stop")
+    assert r.status_code == 500 and r.json()["ok"] is False
+    assert client.get("/health").json()["ok"] is True  # server survives

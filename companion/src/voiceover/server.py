@@ -1,0 +1,152 @@
+"""Local JSON HTTP API for the IINA plugin (127.0.0.1 only)."""
+
+from __future__ import annotations
+
+import json
+import logging
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+from voiceover.clock import PlaybackState
+
+log = logging.getLogger(__name__)
+
+HOST = "127.0.0.1"
+MAX_BODY = 1 << 20
+
+
+class BadRequest(Exception):
+    pass
+
+
+def _num(body: dict[str, Any], key: str) -> float:
+    v = body[key]
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise BadRequest(f"{key} must be a number")
+    return float(v)
+
+
+def _bool(body: dict[str, Any], key: str) -> bool:
+    v = body[key]
+    if not isinstance(v, bool):
+        raise BadRequest(f"{key} must be a boolean")
+    return v
+
+
+def _opt_str(body: dict[str, Any], key: str) -> str | None:
+    v = body.get(key)
+    if v is not None and not isinstance(v, str):
+        raise BadRequest(f"{key} must be a string or null")
+    return v
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server: "CompanionServer"
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - stdlib signature
+        log.debug("%s %s", self.address_string(), format % args)
+
+    def _send(self, code: int, payload: dict[str, Any]) -> None:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY:
+            raise BadRequest("body too large")
+        raw = self.rfile.read(length) if length else b""
+        if not raw:
+            return {}
+        try:
+            body = json.loads(raw)
+        except ValueError as e:
+            raise BadRequest(f"invalid JSON: {e}") from e
+        if not isinstance(body, dict):
+            raise BadRequest("body must be a JSON object")
+        return body
+
+    def _dispatch(self, method: str) -> None:
+        try:
+            route = self.server.routes.get((method, self.path.split("?", 1)[0]))
+            if route is None:
+                self._send(404, {"ok": False, "error": "not found"})
+                return
+            body = self._body() if method == "POST" else {}
+            self._send(200, route(self.server.session, body))
+        except (BadRequest, KeyError, TypeError, ValueError) as e:
+            log.warning("bad request %s %s: %r", method, self.path, e)
+            self._send(400, {"ok": False, "error": f"bad request: {e!r}"})
+        except Exception as e:  # noqa: BLE001 - a handler must never kill the server
+            log.exception("error handling %s %s", method, self.path)
+            try:
+                self._send(500, {"ok": False, "error": str(e)})
+            except Exception:  # noqa: BLE001 - client went away
+                pass
+
+    def do_GET(self) -> None:  # noqa: N802 - stdlib naming
+        self._dispatch("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._dispatch("POST")
+
+
+def _health(session: Any, body: dict[str, Any]) -> dict[str, Any]:
+    return {"ok": True, "engine": session.engine_name if session is not None else "loading"}
+
+
+def _session(session: Any, body: dict[str, Any]) -> dict[str, Any]:
+    url = body["url"]
+    if not isinstance(url, str) or not url:
+        raise BadRequest("url must be a non-empty string")
+    session.start(url, _opt_str(body, "title"))
+    return {"ok": True}
+
+
+def _state(session: Any, body: dict[str, Any]) -> dict[str, Any]:
+    st = PlaybackState(
+        position=_num(body, "position"),
+        paused=_bool(body, "paused"),
+        speed=_num(body, "speed"),
+        sub_delay=_num(body, "sub_delay"),
+    )
+    if st.speed <= 0:
+        raise BadRequest("speed must be > 0")
+    speaking, osd = session.on_state(st, _opt_str(body, "sub_file"), _bool(body, "enabled"))
+    return {"speaking": bool(speaking), "osd": list(osd)}
+
+
+def _offset(session: Any, body: dict[str, Any]) -> dict[str, Any]:
+    delta = body["delta_ms"]
+    if isinstance(delta, bool) or not isinstance(delta, int):
+        raise BadRequest("delta_ms must be an integer")
+    device, offset = session.adjust_offset(delta)
+    return {"device": device, "offset_ms": int(offset)}
+
+
+def _stop(session: Any, body: dict[str, Any]) -> dict[str, Any]:
+    session.stop()
+    return {"ok": True}
+
+
+class CompanionServer(ThreadingHTTPServer):
+    daemon_threads = True
+    routes = {
+        ("GET", "/health"): _health,
+        ("POST", "/session"): _session,
+        ("POST", "/state"): _state,
+        ("POST", "/offset"): _offset,
+        ("POST", "/stop"): _stop,
+    }
+
+    def __init__(self, session: Any, port: int, host: str = HOST) -> None:
+        self.session = session  # may be attached after binding (see __main__)
+        super().__init__((host, port), _Handler)
+
+
+def make_server(session: Any, port: int, host: str = HOST) -> CompanionServer:
+    """Bind immediately (raises OSError if the port is taken); call serve_forever() to run."""
+    return CompanionServer(session, port, host)

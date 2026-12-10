@@ -1,0 +1,261 @@
+import hashlib
+import json
+
+import httpx
+import numpy as np
+import pytest
+
+from voiceover.clock import PlaybackState
+from voiceover.config import Config
+from voiceover.session import (
+    OSD_DISABLED,
+    OSD_ENABLED,
+    OSD_NOT_FOUND,
+    OSD_SEARCHING,
+    Session,
+)
+from voiceover.tts.engine import Clip
+
+SR = 16000
+VIDEO_URL = "http://example.test/Movie.2019.1080p.WEB-DL-GRP.mkv"
+SUB_URL = "https://subs.example.test/file/1"
+SRT = (
+    "1\n00:00:10,000 --> 00:00:12,000\nXin chào\n\n"
+    "2\n00:00:20,000 --> 00:00:22,000\n♪ nhạc ♪\n\n"
+    "3\n00:00:30,000 --> 00:00:32,000\nTạm biệt\n\n"
+    "4\n00:01:40,000 --> 00:01:42,000\nCâu sau khi tua\n"
+).encode()
+
+
+def clip(seconds=1.0):
+    return Clip(np.zeros(int(SR * seconds), dtype=np.float32), SR)
+
+
+class FakeOutput:
+    def __init__(self):
+        self.played = []
+        self.flushes = 0
+        self.busy = 0.0
+        self.offset = 0
+
+    def play(self, c, speed=1.0):
+        self.played.append((c, speed))
+        return c.duration / speed
+
+    def flush(self):
+        self.flushes += 1
+        self.busy = 0.0
+
+    def busy_remaining(self):
+        return self.busy
+
+    def latency_s(self):
+        return 0.0
+
+    def device_name(self):
+        return "Fake Speakers"
+
+    def adjust_offset(self, delta_ms):
+        self.offset += delta_ms
+        return self.offset
+
+
+class FakeGenerator:
+    def __init__(self, cues, sub_sha, engine, cache, cfg):
+        self.cues = cues
+        self.sha = sub_sha
+        self.engine = engine
+        self.started = False
+        self.stopped = False
+        self.positions = []
+        self.clips = {c.index: clip() for c in cues}  # everything ready
+
+    def start(self):
+        self.started = True
+
+    def stop(self):
+        self.stopped = True
+
+    def set_position(self, t):
+        self.positions.append(t)
+
+    def get(self, i):
+        return self.clips.get(i)
+
+
+class FakeEngine:
+    name = "fake-engine"
+
+
+def http_client(subtitles=None, sub_bytes=SRT):
+    if subtitles is None:
+        subtitles = [
+            {"id": "1", "url": SUB_URL, "lang": "vie", "subtitleFileName": "Movie.2019.srt",
+             "movieReleaseName": "Movie 2019"},
+        ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "cinemeta" in url:
+            return httpx.Response(200, json={"metas": [{"id": "tt1234567", "releaseInfo": "2019"}]})
+        if "opensubtitles" in url:
+            return httpx.Response(200, content=json.dumps({"subtitles": subtitles}).encode())
+        if url == SUB_URL:
+            return httpx.Response(200, content=sub_bytes)
+        return httpx.Response(404)
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+@pytest.fixture
+def make_session():
+    made = []
+
+    def build(engine=FakeEngine(), **kw):
+        out = FakeOutput()
+        s = Session(
+            Config(),
+            out,
+            kw.pop("client", None) or http_client(),
+            engine=engine,
+            cache=None,
+            now=lambda: 0.0,
+            spawn=lambda fn: fn(),  # run the subtitle search synchronously
+            generator_factory=FakeGenerator,
+            **kw,
+        )
+        made.append(s)
+        return s, out
+
+    yield build
+    for s in made:
+        s.stop()
+
+
+def state(position, paused=False, speed=1.0, sub_delay=0.0):
+    return PlaybackState(position=position, paused=paused, speed=speed, sub_delay=sub_delay)
+
+
+def test_session_happy_path_downloads_and_osd(make_session):
+    s, out = make_session()
+    s.start(VIDEO_URL, None)
+    speaking, osd = s.on_state(state(0.0), None, True, now=0.0)
+    assert osd == [OSD_SEARCHING, "Đã tải phụ đề: Movie.2019.srt"]
+    gen = s.generator
+    assert gen.started
+    assert [c.text for c in gen.cues] == ["Xin chào", "Tạm biệt", "Câu sau khi tua"]
+    assert gen.sha == hashlib.sha256(SRT).hexdigest()[:16]
+    assert gen.positions[-1] == 0.0
+    s.tick(5.0)
+    assert out.played == []
+    s.on_state(state(10.0, speed=1.25), None, True, now=10.0)
+    s.tick(10.02)
+    assert len(out.played) == 1
+    assert out.played[0][1] == 1.25
+
+
+def test_not_found_osd(make_session):
+    s, out = make_session(client=http_client(subtitles=[]))
+    s.start(VIDEO_URL, None)
+    _, osd = s.on_state(state(0.0), None, True, now=0.0)
+    assert osd == [OSD_SEARCHING, OSD_NOT_FOUND]
+    assert s.generator is None
+    assert OSD_NOT_FOUND == "Không tìm thấy phụ đề tiếng Việt — hãy chọn phụ đề trong IINA"
+
+
+def test_sub_file_switch_reloads_cues(make_session, tmp_path):
+    s, out = make_session()
+    s.start(VIDEO_URL, None)
+    s.on_state(state(0.0), None, True, now=0.0)
+    old = s.generator
+    manual = tmp_path / "Phim.Viet.srt"
+    manual.write_bytes(b"1\n00:00:05,000 --> 00:00:06,000\nMot cau khac\n")
+    _, osd = s.on_state(state(1.0), str(manual), True, now=1.0)
+    assert osd == ["Đang dùng phụ đề: Phim.Viet.srt"]
+    assert old.stopped
+    new = s.generator
+    assert new is not old and new.started
+    assert [c.text for c in new.cues] == ["Mot cau khac"]
+    # same file again: no reload, no OSD
+    _, osd = s.on_state(state(1.5), str(manual), True, now=1.5)
+    assert osd == [] and s.generator is new
+
+
+def test_disabled_flushes_and_not_speaking(make_session):
+    s, out = make_session()
+    s.start(VIDEO_URL, None)
+    _, osd = s.on_state(state(9.0), None, True, now=0.0)
+    assert OSD_ENABLED not in osd  # first state: no toggle message
+    out.busy = 1.0
+    speaking, osd = s.on_state(state(10.0), None, False, now=1.0)
+    assert speaking is False
+    assert osd == [OSD_DISABLED]
+    assert out.flushes >= 1
+    s.tick(1.1)
+    assert out.played == []
+    _, osd = s.on_state(state(10.2), None, True, now=1.2)
+    assert osd == [OSD_ENABLED]
+
+
+def test_seek_flushes_output(make_session):
+    s, out = make_session()
+    s.start(VIDEO_URL, None)
+    s.on_state(state(0.0), None, True, now=0.0)
+    flushes = out.flushes
+    s.on_state(state(99.0), None, True, now=1.0)  # predicted 1.0 -> seek
+    assert out.flushes == flushes + 1
+    assert s.generator.positions[-1] == 99.0
+    s.tick(2.0)  # media time 100.0: only the cue at 100 s is due
+    assert len(out.played) == 1
+    assert out.played[0][0] is s.generator.clips[2]
+
+
+def test_heartbeat_timeout_pauses(make_session):
+    s, out = make_session()
+    s.start(VIDEO_URL, None)
+    s.on_state(state(9.0), None, True, now=0.0)
+    flushes = out.flushes
+    s.tick(3.5)  # no /state for > 3 s; cue at 10 s would be due
+    assert out.flushes == flushes + 1
+    assert out.played == []
+    s.tick(3.6)
+    assert out.flushes == flushes + 1  # flushed once, then idle
+
+
+def test_osd_messages_delivered_once(make_session):
+    s, out = make_session()
+    s.start(VIDEO_URL, None)
+    _, first = s.on_state(state(0.0), None, True, now=0.0)
+    _, second = s.on_state(state(0.5), None, True, now=0.5)
+    assert len(first) == 2
+    assert second == []
+
+
+def test_engine_ready_later_starts_generator(make_session):
+    s, out = make_session(engine=None)
+    assert s.engine_name == "loading"
+    s.start(VIDEO_URL, None)
+    s.on_state(state(0.0), None, True, now=0.0)
+    assert s.generator is None
+    s.set_engine(FakeEngine())
+    assert s.engine_name == "fake-engine"
+    assert s.generator.started and len(s.generator.cues) == 3
+
+
+def test_speaking_when_cue_imminent(make_session):
+    s, out = make_session()
+    s.start(VIDEO_URL, None)
+    speaking, _ = s.on_state(state(5.0), None, True, now=0.0)
+    assert speaking is False
+    speaking, _ = s.on_state(state(9.8), None, True, now=4.8)
+    assert speaking is True
+
+
+def test_stop_flushes_and_clears(make_session):
+    s, out = make_session()
+    s.start(VIDEO_URL, None)
+    s.on_state(state(0.0), None, True, now=0.0)
+    gen = s.generator
+    s.stop()
+    assert gen.stopped and s.generator is None
+    assert out.flushes >= 1

@@ -1,0 +1,332 @@
+"""Session orchestration: subtitles -> lookahead generator -> planner -> voice output."""
+
+from __future__ import annotations
+
+import bisect
+import hashlib
+import logging
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from voiceover.cache import AudioCache
+from voiceover.clock import PlaybackClock, PlaybackState
+from voiceover.config import Config
+from voiceover.generator import Generator
+from voiceover.identify.filename import resolve_filename
+from voiceover.identify.media import guess_media, lookup_stremio_id
+from voiceover.planner import Planner
+from voiceover.subs.clean import clean_cues
+from voiceover.subs.fetch import download, list_vietnamese, rank
+from voiceover.subs.parse import Cue, parse_subtitles
+from voiceover.tts.engine import TTSEngine
+
+log = logging.getLogger(__name__)
+
+OSD_SEARCHING = "Đang tìm phụ đề tiếng Việt…"
+OSD_LOADED = "Đã tải phụ đề: {}"
+OSD_NOT_FOUND = "Không tìm thấy phụ đề tiếng Việt — hãy chọn phụ đề trong IINA"
+OSD_USING = "Đang dùng phụ đề: {}"
+OSD_ENABLED = "Thuyết minh: bật"
+OSD_DISABLED = "Thuyết minh: tắt"
+
+TICK_S = 0.02
+HEARTBEAT_TIMEOUT_S = 3.0
+SPEAKING_LEAD_S = 0.3
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()[:16]
+
+
+def _spawn_thread(fn: Callable[[], None]) -> None:
+    threading.Thread(target=fn, name="voiceover-subs", daemon=True).start()
+
+
+class Session:
+    """Long-lived controller; one film at a time (start -> on_state/tick ... -> stop)."""
+
+    def __init__(
+        self,
+        cfg: Config,
+        output: Any,
+        client: httpx.Client,
+        *,
+        engine: TTSEngine | None = None,
+        cache: AudioCache | None = None,
+        now: Callable[[], float] = time.monotonic,
+        spawn: Callable[[Callable[[], None]], None] = _spawn_thread,
+        generator_factory: Callable[..., Any] = Generator,
+    ) -> None:
+        self._cfg = cfg
+        self._output = output
+        self._client = client
+        self._engine = engine
+        self._cache = cache if cache is not None else AudioCache(cfg.cache_dir)
+        self._now = now
+        self._spawn = spawn
+        self._gen_factory = generator_factory
+        self._lock = threading.RLock()
+        self._swap = threading.Lock()  # serializes generator stop/start (one synth at a time)
+        self._osd: list[str] = []
+        self._epoch = 0
+        self._loop_stop = threading.Event()
+        self._loop: threading.Thread | None = None
+        self._reset_film()
+
+    def _reset_film(self) -> None:
+        self._clock = PlaybackClock()
+        self._cues: list[Cue] = []
+        self._starts: list[float] = []
+        self._sha = ""
+        self._planner: Planner | None = None
+        self._generator: Any = None
+        self._sub_path: str | None = None  # manual file in use (or last attempted)
+        self._manual = False
+        self._enabled: bool | None = None
+        self._last_state_at: float | None = None
+        self._stale = False
+
+    # -- read-only views -------------------------------------------------
+    @property
+    def engine_name(self) -> str:
+        engine = self._engine
+        return engine.name if engine is not None else "loading"
+
+    @property
+    def generator(self) -> Any:
+        return self._generator
+
+    # -- lifecycle -------------------------------------------------------
+    def set_engine(self, engine: TTSEngine) -> None:
+        """Engine finished loading: start a generator for already-loaded cues."""
+        with self._swap:
+            with self._lock:
+                self._engine = engine
+                new = self._new_generator() if self._cues and self._generator is None else None
+                self._generator = new or self._generator
+            if new is not None:
+                new.start()
+
+    def start(self, url: str, title: str | None) -> None:
+        self.stop()
+        with self._lock:
+            epoch = self._epoch
+            self._osd.append(OSD_SEARCHING)
+        self._spawn(lambda: self._find_subtitles(epoch, url, title))
+
+    def stop(self) -> None:
+        with self._swap:
+            with self._lock:
+                self._epoch += 1
+                old = self._generator
+                self._reset_film()
+                self._osd.clear()
+                self._output.flush()
+            if old is not None:
+                old.stop()
+
+    def start_loop(self) -> None:
+        if self._loop is not None:
+            return
+        self._loop_stop.clear()
+        self._loop = threading.Thread(target=self._run_loop, name="voiceover-playback", daemon=True)
+        self._loop.start()
+
+    def close(self) -> None:
+        self._loop_stop.set()
+        if self._loop is not None:
+            self._loop.join(timeout=2)
+            self._loop = None
+        self.stop()
+
+    def _run_loop(self) -> None:
+        while not self._loop_stop.wait(TICK_S):
+            try:
+                self.tick()
+            except Exception:  # noqa: BLE001 - the loop must never die
+                log.exception("playback tick failed")
+
+    # -- subtitles -------------------------------------------------------
+    def _find_subtitles(self, epoch: int, url: str, title: str | None) -> None:
+        try:
+            found = self._fetch_subtitles(url, title)
+        except Exception:  # noqa: BLE001 - any failure means "not found"
+            log.exception("subtitle search failed")
+            found = None
+        with self._lock:
+            if epoch != self._epoch or self._manual:
+                return  # session changed, or the user picked a file meanwhile
+            if found is None:
+                self._osd.append(OSD_NOT_FOUND)
+                return
+        cues, sha, name = found
+        if self._install(cues, sha, epoch=epoch, manual=False):
+            with self._lock:
+                self._osd.append(OSD_LOADED.format(name))
+
+    def _fetch_subtitles(self, url: str, title: str | None) -> tuple[list[Cue], str, str] | None:
+        filename = resolve_filename(url, title, self._client)
+        if not filename:
+            log.info("no filename for %s", url)
+            return None
+        guess = guess_media(filename)
+        if guess is None:
+            log.info("could not guess media from %r", filename)
+            return None
+        stremio_id = lookup_stremio_id(guess, self._client)
+        if stremio_id is None:
+            log.info("no stremio id for %r", guess)
+            return None
+        for entry in rank(list_vietnamese(guess.kind, stremio_id, self._client), filename):
+            try:
+                data = download(entry, self._client)
+                cues = clean_cues(parse_subtitles(data, entry.file_name))
+            except Exception as e:  # noqa: BLE001 - try the next candidate
+                log.warning("subtitle %s unusable: %s", entry.id, e)
+                continue
+            if cues:
+                return cues, _sha(data), entry.file_name or entry.release_name or entry.id
+        return None
+
+    def _load_manual(self, path: str) -> None:
+        with self._lock:
+            self._sub_path = path  # remember even on failure: don't retry every /state
+            epoch = self._epoch
+        try:
+            data = Path(path).read_bytes()
+            cues = clean_cues(parse_subtitles(data, path))
+        except Exception as e:  # noqa: BLE001
+            log.warning("cannot use subtitle file %s: %s", path, e)
+            return
+        if not cues:
+            log.warning("subtitle file %s has no readable cues", path)
+            return
+        if self._install(cues, _sha(data), epoch=epoch, manual=True):
+            with self._lock:
+                self._osd.append(OSD_USING.format(Path(path).name))
+
+    def _new_generator(self) -> Any:
+        if self._engine is None:
+            return None
+        gen = self._gen_factory(self._cues, self._sha, self._engine, self._cache, self._cfg)
+        st = self._clock.state
+        gen.set_position(self._clock.media_time(self._now()) if st is not None else 0.0)
+        return gen
+
+    def _install(self, cues: list[Cue], sha: str, *, epoch: int, manual: bool) -> bool:
+        """Swap in new cues/planner/generator. False if the session moved on."""
+        with self._swap:
+            with self._lock:
+                if epoch != self._epoch or (self._manual and not manual):
+                    return False
+                old = self._generator
+                self._cues = cues
+                self._starts = [c.start for c in cues]
+                self._sha = sha
+                self._manual = self._manual or manual
+                self._planner = Planner(cues, self._cfg.max_lag_s)
+                st = self._clock.state
+                if st is not None:
+                    self._planner.reset(self._clock.media_time(self._now()) - st.sub_delay)
+                self._output.flush()
+                self._generator = self._new_generator()
+                new = self._generator
+            if old is not None:
+                old.stop()  # outside the state lock; before new starts (no concurrent synth)
+            if new is not None:
+                new.start()
+        return True
+
+    # -- player reports --------------------------------------------------
+    def on_state(
+        self, st: PlaybackState, sub_file: str | None, enabled: bool, now: float | None = None
+    ) -> tuple[bool, list[str]]:
+        now = self._now() if now is None else now
+        if sub_file and sub_file != self._sub_path:
+            self._load_manual(sub_file)
+        with self._lock:
+            prev = self._clock.state
+            was_enabled = self._enabled
+            resumed = self._stale
+            self._last_state_at = now
+            self._stale = False
+            self._enabled = enabled
+            if was_enabled is not None and enabled != was_enabled:
+                self._osd.append(OSD_ENABLED if enabled else OSD_DISABLED)
+
+            is_seek = self._clock.update(st, now)
+            media = self._clock.media_time(now)
+            if (
+                is_seek
+                or prev is None
+                or resumed
+                or (enabled and was_enabled is False)
+                or (prev is not None and prev.sub_delay != st.sub_delay)
+            ):
+                if self._planner is not None:
+                    self._planner.reset(media - st.sub_delay)
+            if is_seek or not enabled or (st.paused and not (prev is not None and prev.paused)):
+                self._output.flush()
+            if self._generator is not None:
+                self._generator.set_position(media)
+
+            speaking = enabled and not st.paused and self._speaking(now)
+            osd, self._osd = self._osd, []
+        return speaking, osd
+
+    def adjust_offset(self, delta_ms: int) -> tuple[str, int]:
+        offset = self._output.adjust_offset(delta_ms)
+        return self._output.device_name(), offset
+
+    # -- playback --------------------------------------------------------
+    def _ready(self, speed: float) -> Callable[[int], float | None]:
+        gen = self._generator
+
+        def ready(i: int) -> float | None:
+            c = gen.get(i) if gen is not None else None
+            return c.duration / speed if c is not None else None
+
+        return ready
+
+    def _speaking(self, now: float) -> bool:
+        if self._output.busy_remaining() > 0:
+            return True
+        st = self._clock.state
+        if self._planner is None or st is None:
+            return False
+        t = self._clock.media_time(now) + self._output.latency_s()
+        due = self._planner.next_due(t, st.sub_delay)
+        if due is None or due - t >= SPEAKING_LEAD_S:
+            return False
+        i = bisect.bisect_left(self._starts, due - st.sub_delay - 1e-9)
+        return i < len(self._cues) and self._ready(st.speed)(self._cues[i].index) is not None
+
+    def tick(self, now: float | None = None) -> None:
+        now = self._now() if now is None else now
+        with self._lock:
+            st = self._clock.state
+            if st is None or self._last_state_at is None or self._stale:
+                return
+            if now - self._last_state_at > HEARTBEAT_TIMEOUT_S:
+                log.info("no player report for %.1f s; pausing voice", now - self._last_state_at)
+                self._stale = True
+                self._output.flush()
+                return
+            if not self._enabled or st.paused or self._planner is None:
+                return
+            t = self._clock.media_time(now) + self._output.latency_s()
+            voice_free_at = t + self._output.busy_remaining()
+            for d in self._planner.tick(t, st.sub_delay, voice_free_at, self._ready(st.speed)):
+                if d.action != "play":
+                    log.debug("skip cue %d at t=%.2f", d.cue_index, t)
+                    continue
+                c = self._generator.get(d.cue_index) if self._generator is not None else None
+                if c is None:
+                    continue
+                if self._output.play(c, speed=st.speed) == 0.0:
+                    log.debug("cue %d not played (no output device)", d.cue_index)
