@@ -7,5 +7,8 @@ data class PlaybackSnapshot(val playing: Boolean, val positionMs: Long, val upda
 fun PlaybackSnapshot.positionAt(nowElapsedMs: Long): Double {
     val base = positionMs / 1000.0
     if (!playing) return base
-    return base + (nowElapsedMs - updateTimeMs).coerceAtLeast(0) / 1000.0 * speed
+    return base + (nowElapsedMs - updateTimeMs).coerceAtLeast(0) / 1000.0 * effectiveSpeed
 }
+
+/** Some players report speed 0 while playing; treat anything not positive as normal speed. */
+val PlaybackSnapshot.effectiveSpeed: Double get() = if (speed > 0f) speed.toDouble() else 1.0

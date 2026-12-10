@@ -18,7 +18,9 @@ fun decodeSubtitle(bytes: ByteArray): String {
             .onUnmappableCharacter(CodingErrorAction.REPORT)
             .decode(ByteBuffer.wrap(data)).toString()
     } catch (e: CharacterCodingException) {
-        String(data, Charset.forName("windows-1258"))
+        // Vietnamese legacy encoding; ISO-8859-1 never fails, for a device without windows-1258.
+        val legacy = try { Charset.forName("windows-1258") } catch (x: Exception) { Charsets.ISO_8859_1 }
+        String(data, legacy)
     }
     return Normalizer.normalize(text, Normalizer.Form.NFC)
 }

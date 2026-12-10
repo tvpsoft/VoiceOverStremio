@@ -3,6 +3,7 @@ package com.tvpsoft.voiceover
 import com.tvpsoft.voiceover.core.Cue
 import com.tvpsoft.voiceover.core.PlaybackSnapshot
 import com.tvpsoft.voiceover.core.Planner
+import com.tvpsoft.voiceover.core.effectiveSpeed
 import com.tvpsoft.voiceover.core.positionAt
 import com.tvpsoft.voiceover.core.slotFor
 import kotlin.math.abs
@@ -38,7 +39,7 @@ class Engine(
     }
 
     private var key: Pair<String, String?>? = null
-    /** Films with no subtitles found, and when: retried after RETRY_MS (the network may have been down). */
+    /** Films with no subtitles found, and when to look again (sooner when the network was down). */
     private val failed = HashMap<Pair<String, String?>, Long>()
     private var snap: PlaybackSnapshot? = null
     private var cues: List<Cue> = emptyList()
@@ -77,7 +78,7 @@ class Engine(
         clearPrepared()
     }
 
-    private fun retryDue(k: Pair<String, String?>): Boolean = failed[k]?.let { now() - it >= RETRY_MS } ?: false
+    private fun retryDue(k: Pair<String, String?>): Boolean = failed[k]?.let { now() >= it } ?: false
 
     private fun switchTo(k: Pair<String, String?>, s: PlaybackSnapshot) {
         loadJob?.cancel()
@@ -87,13 +88,17 @@ class Engine(
         if (k in failed && !retryDue(k)) return
         failed.remove(k)
         loadJob = scope.launch {
-            // A lookup that throws must never take the app down: treat it as "not found".
-            val id = try { identify(k.first, k.second) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-            val found = try { id?.let { subtitles(it) } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            // A lookup that throws must never take the app down: treat it as "not found",
+            // or as "offline" for an I/O error, which is retried sooner.
+            var offline = false
+            val guard: (Exception) -> Nothing? = { e -> if (e is java.io.IOException) offline = true; null }
+            val id = try { identify(k.first, k.second) } catch (e: CancellationException) { throw e } catch (e: Exception) { guard(e) }
+            val found = try { id?.let { subtitles(it) } } catch (e: CancellationException) { throw e } catch (e: Exception) { guard(e) }
             if (key != k) return@launch
             if (id == null || found.isNullOrEmpty()) {
-                failed[k] = now()
-                notify("Không tìm thấy phụ đề tiếng Việt cho ${k.first}")
+                failed[k] = now() + if (offline) OFFLINE_RETRY_MS else RETRY_MS
+                notify(if (offline) "Chưa có mạng để tìm phụ đề cho ${k.first}, sẽ thử lại sau"
+                       else "Không tìm thấy phụ đề tiếng Việt cho ${k.first}")
                 return@launch
             }
             cues = found
@@ -137,7 +142,7 @@ class Engine(
             val len = ready.remove(d.cueIndex)
             if (d.play && len != null) {
                 voice.play(d.cueIndex)
-                voiceFreeAt = t + len
+                voiceFreeAt = t + len * s.effectiveSpeed // clip length is real time; the film runs at its speed
             } else if (len != null) {
                 voice.discard(d.cueIndex)
             }
@@ -145,6 +150,9 @@ class Engine(
     }
 
     private fun prepareAhead(p: Planner) {
+        // Clips that finished after their cue was skipped will never play.
+        val first = p.upcoming(1).firstOrNull()?.index ?: Int.MAX_VALUE
+        ready.keys.filter { it < first }.forEach { ready.remove(it); voice.discard(it) }
         if (prepJob?.isActive == true) return
         val todo = p.upcoming(ahead).filter { it.index !in ready && it.index !in unready }
         if (todo.isEmpty()) return
@@ -163,5 +171,6 @@ class Engine(
         const val TICK_MS = 100L
         const val SEEK_S = 1.5
         const val RETRY_MS = 10 * 60_000L
+        const val OFFLINE_RETRY_MS = 60_000L
     }
 }

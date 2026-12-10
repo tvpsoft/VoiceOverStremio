@@ -14,4 +14,5 @@
     <string name="rate_label">Tốc độ đọc: %1$.2f×</string>
     <string name="how_to">Mở Stremio và phát phim như thường. App tự tìm phụ đề tiếng Việt và đọc thuyết minh, tiếng phim tự nhỏ lại khi đọc. Không cần mở app này khi xem; dùng nút trên thông báo để tạm dừng thuyết minh.</string>
     <string name="no_voice">Máy chưa có giọng tiếng Việt: bấm "Cài giọng tiếng Việt".</string>
+    <string name="voice_label">Giọng đọc</string>
 </resources>

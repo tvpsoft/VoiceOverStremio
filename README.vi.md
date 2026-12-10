@@ -140,7 +140,7 @@ Cài đặt:
 
 1. Tải `voiceover-stremio-android-<phiên bản>.apk` từ [Releases](https://github.com/tvpsoft/VoiceOverStremio/releases) về điện thoại rồi mở. Khi Android hỏi, cho phép cài từ nguồn đó.
 2. Mở **VoiceOver Stremio** và bấm **Cấp quyền đọc trình phát**. Trong mục *Quyền truy cập thông báo*, bật app lên. App dùng quyền này để biết Stremio đang phát đến đâu, không đọc gì khác.
-3. Nếu màn hình hiện nút **Cài giọng tiếng Việt**, bấm vào để cài giọng tiếng Việt cho bộ đọc của Google. Bấm **Thử giọng** để nghe thử.
+3. Nếu màn hình hiện nút **Cài giọng tiếng Việt**, bấm vào để cài giọng tiếng Việt cho bộ đọc của Google. Chọn giọng ở mục **Giọng đọc** rồi bấm **Thử giọng** để nghe thử.
 4. Mở Stremio và xem như thường. Thông báo "Đang thuyết minh: …" sẽ hiện ra, có nút tạm dừng thuyết minh.
 
 Đừng mở app trong lúc xem phim: Stremio tự tạm dừng phim khi một app khác hiện lên trước. Mọi thao tác cần thiết đã có trên thông báo.

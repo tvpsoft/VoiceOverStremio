@@ -1,5 +1,17 @@
 # Changelog
 
+## Android 0.1.1 — 2026-12-11
+
+- **Voice choice**: pick one of the phone's Vietnamese voices (on-device or network) on the main screen; a sample plays when you choose. / Chọn giọng đọc.
+- Season packs: the episode is taken from the player's episode name, not from the most-downloaded file.
+- Only Stremio, VLC and mpv start a voice-over (music apps no longer do).
+- No crash when the voice-over is turned off right as it starts; the background service always stops cleanly.
+- Offline: says the network is missing and tries again after a minute; "no Vietnamese subtitles" is retried after 10 minutes.
+- Films with a player subtitle line are still found; one broken subtitle file no longer loses the others; legacy Vietnamese encoding never fails.
+- Playback speed: speech no longer overlaps at 1.5×/2×; a player reporting speed 0 no longer cuts lines.
+- "Thử giọng" while watching no longer stalls the voice-over; no leftover audio files after seeking.
+- App icon.
+
 ## Android 0.1.0 — 2026-12-10
 
 - **Stremio on Android**: app `android-app/` reads Vietnamese subtitles aloud in time with Stremio's player on the same phone, with Google's Vietnamese voice; the film is ducked while it speaks. No Mac needed. / Thuyết minh Stremio trên điện thoại Android.

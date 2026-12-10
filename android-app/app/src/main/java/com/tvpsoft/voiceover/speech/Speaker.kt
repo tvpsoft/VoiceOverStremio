@@ -24,7 +24,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * plays them, holding transient "may duck" audio focus so Android lowers the film meanwhile.
  * Focus is only granted to a foreground app or service: use from VoiceOverService.
  */
-class Speaker(context: Context, private val duckWithFocus: Boolean = true) {
+class Speaker(
+    context: Context,
+    private val duckWithFocus: Boolean = true,
+    private val voicePref: () -> String? = { null },
+) {
     data class Prepared(val cueIndex: Int, val file: File, val durationS: Double)
 
     private val am = context.getSystemService(AudioManager::class.java)
@@ -55,11 +59,27 @@ class Speaker(context: Context, private val duckWithFocus: Boolean = true) {
             @Deprecated("Deprecated in Java")
             override fun onError(id: String?) { id?.let { pending.remove(it)?.complete(false) } }
             override fun onError(id: String?, code: Int) { id?.let { pending.remove(it)?.complete(false) } }
+            // A flush (e.g. the "Thử giọng" button) stops queued synthesis: fail it now, not after 15 s.
+            override fun onStop(id: String?, interrupted: Boolean) { id?.let { pending.remove(it)?.complete(false) } }
         })
     }
 
     private fun setVietnamese(): Boolean =
         tts.setLanguage(vi) >= TextToSpeech.LANG_AVAILABLE
+
+    /** Vietnamese voices of the engine, installed ones only. */
+    fun vietnameseVoices(): List<VoiceInfo> = try {
+        tts.voices.orEmpty()
+            .filter { it.locale.language == "vi" && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
+            .map { VoiceInfo(it.name, it.isNetworkConnectionRequired) }
+    } catch (e: Exception) { emptyList() }
+
+    /** The chosen voice if the engine still has it, else the default Vietnamese voice. */
+    private fun applyVoice() {
+        val name = voicePref()
+        val v = name?.let { n -> try { tts.voices?.firstOrNull { it.name == n } } catch (e: Exception) { null } }
+        if (v == null || tts.setVoice(v) != TextToSpeech.SUCCESS) setVietnamese()
+    }
 
     /** True when a Vietnamese voice is installed. */
     fun hasVietnamese(): Boolean = tts.isLanguageAvailable(vi) >= TextToSpeech.LANG_AVAILABLE
@@ -71,13 +91,13 @@ class Speaker(context: Context, private val duckWithFocus: Boolean = true) {
         val file = File(dir, "$id.wav")
         val done = CompletableDeferred<Boolean>()
         pending[id] = done
+        var kept = false
+        try {
+        applyVoice()
         tts.setSpeechRate(rate)
-        if (tts.synthesizeToFile(cue.text, Bundle(), file, id) != TextToSpeech.SUCCESS) {
-            pending.remove(id)
-            return null
-        }
+        if (tts.synthesizeToFile(cue.text, Bundle(), file, id) != TextToSpeech.SUCCESS) return null
         val ok = withTimeoutOrNull(15_000) { done.await() } ?: false
-        if (!ok || !file.exists()) { file.delete(); return null }
+        if (!ok || !file.exists()) return null
         val ms = try {
             val r = MediaMetadataRetriever() // not AutoCloseable before API 29
             try {
@@ -87,8 +107,14 @@ class Speaker(context: Context, private val duckWithFocus: Boolean = true) {
                 r.release()
             }
         } catch (e: Exception) { null }
-        if (ms == null || ms <= 0) { file.delete(); return null }
+        if (ms == null || ms <= 0) return null
+        kept = true
         Prepared(cue.index, file, ms / 1000.0)
+        } finally {
+            // Failed, timed out or cancelled by a seek: forget the request and its file.
+            pending.remove(id)
+            if (!kept) file.delete()
+        }
     }
 
     /** Plays a prepared cue now (stopping any cue still playing). */
@@ -138,6 +164,7 @@ class Speaker(context: Context, private val duckWithFocus: Boolean = true) {
 
     /** Speaks a sample sentence right away (the "Thử giọng" button). */
     fun sample(text: String, rate: Float) {
+        applyVoice()
         tts.setSpeechRate(rate)
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "sample")
     }

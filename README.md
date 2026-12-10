@@ -142,7 +142,7 @@ Install:
 
 1. Download `voiceover-stremio-android-<version>.apk` from [Releases](https://github.com/tvpsoft/VoiceOverStremio/releases) to the phone and open it. Allow installing from that source when Android asks.
 2. Open **VoiceOver Stremio**. Tap **Cấp quyền đọc trình phát** and switch the app on under *Notification access*. This is how it reads Stremio's playback position; it reads nothing else.
-3. If the screen shows **Cài giọng tiếng Việt**, tap it and install the Vietnamese voice of Google's speech engine. Tap **Thử giọng** to hear it.
+3. If the screen shows **Cài giọng tiếng Việt**, tap it and install the Vietnamese voice of Google's speech engine. Pick a voice under **Giọng đọc** and tap **Thử giọng** to hear it.
 4. Open Stremio and play as usual. A notification "Đang thuyết minh: …" appears, with a button to pause the voice-over.
 
 Do not open the app while watching: Stremio pauses its film when another app comes to the front. The notification is enough.

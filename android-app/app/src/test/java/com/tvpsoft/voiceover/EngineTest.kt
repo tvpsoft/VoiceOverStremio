@@ -120,6 +120,44 @@ class EngineTest {
         assertEquals(2, calls[0])
     }
 
+    @Test fun engine_offline_says_so_and_retries_soon() = runTest {
+        val v = FakeVoice()
+        val notes = mutableListOf<String>()
+        var calls = 0
+        val e = Engine(backgroundScope, { _, _ -> calls++; throw java.io.IOException("offline") }, { cues }, v,
+            { notes.add(it) }, { testScheduler.currentTime })
+        e.onPlayback("Film", null, snap(true, 0.0)); advanceTimeBy(200)
+        assertTrue(notes.last().contains("mạng"))
+        advanceTimeBy(61_000)
+        e.onPlayback("Film", null, snap(true, 61.0)); advanceTimeBy(200)
+        assertEquals(2, calls)
+    }
+
+    @Test fun engine_discards_cue_ready_too_late() = runTest {
+        val discarded = mutableListOf<Int>()
+        val v = object : Engine.Voice {
+            override suspend fun prepare(cue: Cue, slot: Double): Double? { if (cue.index == 0) kotlinx.coroutines.delay(8_000); return 1.0 }
+            override fun play(cueIndex: Int) {}
+            override fun stopAll() {}
+            override fun discard(cueIndex: Int) { discarded.add(cueIndex) }
+        }
+        val e = Engine(backgroundScope, { _, _ -> ident }, { cues }, v, {}, { testScheduler.currentTime })
+        e.onPlayback("Film", null, snap(true, 0.0))
+        advanceTimeBy(9_000)
+        assertEquals(listOf(0), discarded)
+    }
+
+    @Test fun engine_voice_busy_in_media_time_at_double_speed() = runTest {
+        val v = FakeVoice() // every clip lasts 1 s of real time = 2 s of film at 2x
+        val e = Engine(backgroundScope, { _, _ -> ident }, { listOf(Cue(0, 5.0, 6.0, "một"), Cue(1, 6.0, 7.0, "hai")) }, v,
+            {}, { testScheduler.currentTime })
+        e.onPlayback("Film", null, PlaybackSnapshot(true, 0, testScheduler.currentTime, 2f))
+        advanceTimeBy(3_200) // film at 6.4 s: first clip still speaking until 7.0
+        assertEquals(listOf(0), v.played)
+        advanceTimeBy(500)   // film at 7.4 s
+        assertEquals(listOf(0, 1), v.played)
+    }
+
     @Test fun engine_new_episode_reloads() = runTest {
         val v = FakeVoice()
         val calls = IntArray(1)

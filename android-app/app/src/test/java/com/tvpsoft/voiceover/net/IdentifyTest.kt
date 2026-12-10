@@ -115,6 +115,23 @@ class IdentifierTest {
         assertEquals("Ghosts.2021.S01E01.1080p.BluRay.x265-RARBG[eztv.re].mp4", r.filename)
     }
 
+    @Test fun movie_with_player_subtitle_falls_back_to_exact_movie() {
+        val h = FakeHttp(mapOf(
+            "$cine/catalog/series/top/search=Parasite.json" to "{\"metas\":[]}",
+            "$cine/catalog/movie/top/search=Parasite.json" to "{\"metas\":[{\"id\":\"tt6751668\",\"name\":\"Parasite\"}]}",
+        ))
+        assertEquals("tt6751668", identifier(h).identify("Parasite", "Bong Joon Ho")!!.stremioId)
+    }
+
+    @Test fun series_with_unknown_episode_not_taken_for_other_movie() {
+        val h = FakeHttp(mapOf(
+            "$cine/catalog/series/top/search=Ghosts.json" to fixture("cinemeta_search_ghosts.json"),
+            "$cine/meta/series/tt11379026.json" to fixture("cinemeta_meta_ghosts.json"),
+            "$cine/catalog/movie/top/search=Ghosts.json" to "{\"metas\":[{\"id\":\"tt9\",\"name\":\"Ghosts of Mars\"}]}",
+        ))
+        assertNull(identifier(h).identify("Ghosts", "Tập không có"))
+    }
+
     @Test fun server_down_uses_title() {
         val h = FakeHttp(mapOf(
             "$cine/catalog/series/top/search=Ghosts.json" to fixture("cinemeta_search_ghosts.json"),

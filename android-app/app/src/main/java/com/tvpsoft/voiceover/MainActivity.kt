@@ -9,11 +9,15 @@ import android.os.Bundle
 import android.provider.Settings as SystemSettings
 import android.speech.tts.TextToSpeech
 import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.SeekBar
+import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import androidx.core.app.NotificationManagerCompat
+import com.tvpsoft.voiceover.speech.voiceChoices
 
 /** The one screen: setup (access, voice), on/off, speech rate, try the voice. */
 class MainActivity : Activity() {
@@ -53,6 +57,24 @@ class MainActivity : Activity() {
                 override fun onStopTrackingTouch(bar: SeekBar) {}
             })
         }
+        val voiceSpinner = findViewById<Spinner>(R.id.voice)
+        fun fillVoices() {
+            val choices = voiceChoices(Hub.speaker.vietnameseVoices())
+            voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, choices.map { it.label })
+            voiceSpinner.setSelection(choices.indexOfFirst { it.name == settings.voice }.coerceAtLeast(0), false)
+            voiceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                    val name = choices[pos].name
+                    if (name == settings.voice) return
+                    settings.voice = name
+                    Hub.speaker.sample(getString(R.string.sample_sentence), settings.rate)
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+            }
+        }
+        fillVoices()
+        // The TTS engine lists its voices only after it has started.
+        voiceSpinner.postDelayed({ fillVoices() }, 1500)
         findViewById<Button>(R.id.tryVoice).setOnClickListener {
             Hub.speaker.sample(getString(R.string.sample_sentence), settings.rate)
         }

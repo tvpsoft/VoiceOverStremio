@@ -25,7 +25,7 @@ class Identifier(private val server: StremioServer, private val cinemeta: Cineme
         }
         val file = files.firstOrNull()
         val id = file?.let(::guessMedia)?.let(cinemeta::lookup)
-            ?: (if (subtitle.isNullOrBlank()) cinemeta.lookupByTitle(title, null) else null)
+            ?: (if (subtitle.isNullOrBlank()) cinemeta.lookupByTitle(title, null) else cinemeta.movieNamed(title))
             ?: return null
         return Result(id, file)
     }

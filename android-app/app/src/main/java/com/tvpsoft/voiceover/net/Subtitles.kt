@@ -63,8 +63,10 @@ class Subtitles(
         val list = parseSubtitleList(http.get("$base/subtitles/$kind/$stremioId.json") ?: return null)
         val ranked = if (videoFilename != null) rank(list, videoFilename) else list
         for (e in ranked.take(3)) {
-            val data = bytes(e.url) ?: continue
-            val cues = cleanCues(parseSubtitles(decodeSubtitle(data)))
+            val cues = try {
+                val data = bytes(e.url) ?: continue
+                cleanCues(parseSubtitles(decodeSubtitle(data)))
+            } catch (x: Exception) { continue } // one bad file must not lose the other candidates
             if (cues.isNotEmpty()) return e to cues
         }
         return null

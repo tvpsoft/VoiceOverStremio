@@ -34,7 +34,7 @@ object Hub {
         if (::app.isInitialized) return
         app = context.applicationContext
         settings = Settings(app)
-        speaker = Speaker(app)
+        speaker = Speaker(app, voicePref = { settings.voice })
         val http = UrlHttp()
         val identifier = Identifier(StremioServer(http), Cinemeta(http))
         val subs = Subtitles(http) { url -> http.getBytes(url) }

@@ -10,6 +10,10 @@ class TimingTest {
     private fun play(i: Int) = Decision(i, true)
     private fun skip(i: Int) = Decision(i, false)
 
+    @Test fun clock_speed_zero_while_playing_counts_as_normal() {
+        assertEquals(12.0, PlaybackSnapshot(true, 10_000, 1_000, 0f).positionAt(3_000), 1e-9)
+    }
+
     @Test fun planner_plays_due_cue() {
         assertEquals(listOf(play(0)), Planner(listOf(cue(0, 10.0)), 2.0).tick(10.0, 0.0, readyAll()))
     }

@@ -43,6 +43,13 @@ class SubtitlesTest {
         assertEquals("Xin chào", got.second.single().text)
     }
 
+    @Test fun best_survives_entry_that_throws() {
+        val http = FakeHttp(mapOf("$os/subtitles/movie/tt1.json" to list))
+        val got = Subtitles(http) { if (it == "https://s/3.srt") throw IllegalStateException("bad") else srt }
+            .best("tt1", "movie", "Parasite.2019.720p.BluRay.x264-REGRET.mkv")
+        assertEquals("2", got!!.first.id)
+    }
+
     @Test fun best_series_url_and_none() {
         val http = FakeHttp(mapOf("$os/subtitles/series/tt1:2:3.json" to """{"subtitles":[]}"""))
         assertNull(Subtitles(http) { null }.best("tt1:2:3", "series", null))

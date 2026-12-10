@@ -8,6 +8,10 @@ class Settings(context: Context) {
     var enabled: Boolean
         get() = prefs.getBoolean("enabled", true)
         set(v) = prefs.edit().putBoolean("enabled", v).apply()
+    /** Engine voice name; null means the default Vietnamese voice. */
+    var voice: String?
+        get() = prefs.getString("voice", null)
+        set(v) = prefs.edit().putString("voice", v).apply()
     var rate: Float
         get() = prefs.getFloat("rate", 1.0f)
         set(v) = prefs.edit().putFloat("rate", v.coerceIn(0.8f, 1.3f)).apply()

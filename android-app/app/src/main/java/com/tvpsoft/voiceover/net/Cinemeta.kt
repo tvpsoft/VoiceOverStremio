@@ -28,6 +28,16 @@ class Cinemeta(private val http: Http, private val base: String = "https://v3-ci
         return if (g.kind == "series" && g.season != null && g.episode != null) "$id:${g.season}:${g.episode}" else id
     }
 
+    /** The film whose name is exactly this title (case aside), or null. */
+    fun movieNamed(title: String): String? {
+        val metas = search("movie", title) ?: return null
+        for (i in 0 until metas.length()) {
+            val m = metas.getJSONObject(i)
+            if (m.optString("name").equals(title.trim(), ignoreCase = true)) return m.optString("id").ifEmpty { null }
+        }
+        return null
+    }
+
     /**
      * From the player's title and subtitle: with a subtitle, the first of the top 3 series whose
      * episode name equals it; without, the top film.
