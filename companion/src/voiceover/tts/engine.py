@@ -57,9 +57,11 @@ class SayEngine:
         os.close(fd)
         try:
             subprocess.run(
-                ["say", "-v", self.voice, "-o", path, text],
+                ["say", "-v", self.voice, "-o", path, "--", text],
                 check=True,
                 capture_output=True,
+                stdin=subprocess.DEVNULL,
+                timeout=30,
             )
             data, sr = sf.read(path, dtype="float32", always_2d=True)
         finally:

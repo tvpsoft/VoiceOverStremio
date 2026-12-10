@@ -41,6 +41,11 @@ def test_say_engine_produces_audio():
     assert clip.duration > 0.3
 
 
+@pytest.mark.skipif(shutil.which("say") is None, reason="no macOS say")
+def test_say_engine_dash_prefixed_text():
+    assert SayEngine().synthesize("- Xin chào").duration > 0.3
+
+
 def test_make_engine_falls_back(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("no model")
