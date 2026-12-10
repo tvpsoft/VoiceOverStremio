@@ -1,5 +1,6 @@
 "use strict";
-var status = document.getElementById("status");
+// Not "status": a top-level var of that name is window.status, which is always a string.
+var statusEl = document.getElementById("status");
 chrome.storage.local.get({ enabled: true, showCaptions: true }, function (s) {
   ["enabled", "showCaptions"].forEach(function (k) {
     var box = document.getElementById(k);
@@ -9,10 +10,10 @@ chrome.storage.local.get({ enabled: true, showCaptions: true }, function (s) {
 });
 chrome.runtime.sendMessage({ kind: "health" }, function (r) {
   if (chrome.runtime.lastError || !r || !r.ok) {
-    status.className = "off";
-    status.textContent = "Chưa chạy — hãy mở app VoiceOver Stremio trên Mac";
+    statusEl.className = "off";
+    statusEl.textContent = "Chưa chạy — hãy mở app VoiceOver Stremio trên Mac";
     return;
   }
-  status.className = "ok";
-  status.textContent = r.data.engine === "loading" ? "Đang nạp giọng đọc…" : "Sẵn sàng · " + r.data.engine.replace(/^vieneu-[^-]+-/, "");
+  statusEl.className = "ok";
+  statusEl.textContent = r.data.engine === "loading" ? "Đang nạp giọng đọc…" : "Sẵn sàng · " + r.data.engine.replace(/^vieneu-[^-]+-/, "");
 });
