@@ -62,7 +62,7 @@ test("all POSTs use exact JSON header and object body", async () => {
   t.handlers["mpv.end-file"](); await flush();
   assert.ok(t.posts.length >= 3);
   for (const p of t.posts) {
-    assert.deepStrictEqual(p.options.headers, { "Content-Type": "application/json" });
+    assert.strictEqual(JSON.stringify(p.options.headers), JSON.stringify({ "Content-Type": "application/json" }));
     assert.strictEqual(typeof p.options.data, "object");
   }
 });
@@ -75,7 +75,7 @@ test("late /state reply after window close does not change volume", async () => 
   assert.strictEqual(t.pending.length, 1);
   t.handlers["iina.window-will-close"]();
   t.pending[0](); for (let i = 0; i < 6; i++) await flush();
-  assert.deepStrictEqual(t.sets, []);
+  assert.strictEqual(t.sets.length, 0);
   assert.strictEqual(t.volume(), 100);
 });
 
@@ -85,7 +85,7 @@ test("no fail OSD while startup health polling unsettled", async () => {
   await flush();
   t.tick(); t.tick(); await flush();
   assert.strictEqual(t.posts.filter((p) => p.path === "/state").length, 0);
-  assert.deepStrictEqual(t.osd, []);
+  assert.strictEqual(t.osd.length, 0);
 });
 
 test("NaN position tick sends nothing", async () => {
@@ -95,7 +95,7 @@ test("NaN position tick sends nothing", async () => {
   t.status.position = NaN;
   t.tick(); await flush();
   assert.strictEqual(t.posts.filter((p) => p.path === "/state").length, 0);
-  assert.deepStrictEqual(t.osd, []);
+  assert.strictEqual(t.osd.length, 0);
 });
 
 test("hung /state triggers watchdog: restore + fail OSD", async () => {
@@ -105,7 +105,7 @@ test("hung /state triggers watchdog: restore + fail OSD", async () => {
   t.tick(); await flush();
   const wd = t.timers.filter((x) => x.ms === 2000).pop();
   wd.fn(); await flush();
-  assert.deepStrictEqual(t.osd, ["Không kết nối được chương trình thuyết minh"]);
+  assert.strictEqual(JSON.stringify(t.osd), JSON.stringify(["Không kết nối được chương trình thuyết minh"]));
   t.tick(); await flush();
   assert.strictEqual(t.posts.filter((p) => p.path === "/state").length, 2);
 });
