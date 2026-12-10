@@ -94,6 +94,7 @@ class Speaker(context: Context, private val duckWithFocus: Boolean = true) {
     /** Plays a prepared cue now (stopping any cue still playing). */
     fun play(p: Prepared) {
         stopAll()
+        Log.d(TAG, "speak cue ${p.cueIndex} (${"%.1f".format(p.durationS)} s)")
         if (duckWithFocus) {
             val r = am.requestAudioFocus(focus)
             if (r != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) Log.w(TAG, "audio focus refused ($r)")

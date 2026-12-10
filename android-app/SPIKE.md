@@ -10,4 +10,7 @@
 - A focus request from a plain background app is refused (`requestAudioFocus -> 0`):
   Android only grants focus to the foreground app or a foreground service. The Speaker must
   request focus from inside `VoiceOverService` (type mediaPlayback).
-- Ducking with the real service is checked in Task 8. Until then `duckWithFocus = true`.
+- Checked with the real service (Task 6/8): the request is granted from `VoiceOverService`,
+  and `dumpsys audio` lists Stremio's player (uid 10214) under "ducked players" while a cue
+  plays. Seeking with Stremio's seek bar publishes a new PlaybackState; the engine jumped from
+  cue 509 back to cue 404.

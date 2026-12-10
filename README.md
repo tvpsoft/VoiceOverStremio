@@ -129,6 +129,26 @@ One player at a time has the voice-over: the one that opened it last. IINA left 
 
 The extension only talks to `127.0.0.1:47811` on your Mac; the subtitles come from YouTube itself.
 
+## Stremio on Android
+
+An Android app, `android-app/`, does the same on a phone, with no Mac needed, at home or outside. It runs next to Stremio:
+
+1. It reads where Stremio's player is: playing, paused or seeking, and the film and episode.
+2. It finds the film from Stremio's own streaming server, or from the title.
+3. It fetches Vietnamese subtitles from OpenSubtitles.
+4. It reads each line with Android's Vietnamese voice (Google), and Android lowers the film while it speaks.
+
+Install:
+
+1. Download `voiceover-stremio-android-<version>.apk` from [Releases](https://github.com/tvpsoft/VoiceOverStremio/releases) to the phone and open it. Allow installing from that source when Android asks.
+2. Open **VoiceOver Stremio**. Tap **Cấp quyền đọc trình phát** and switch the app on under *Notification access*. This is how it reads Stremio's playback position; it reads nothing else.
+3. If the screen shows **Cài giọng tiếng Việt**, tap it and install the Vietnamese voice of Google's speech engine. Tap **Thử giọng** to hear it.
+4. Open Stremio and play as usual. A notification "Đang thuyết minh: …" appears, with a button to pause the voice-over.
+
+Do not open the app while watching: Stremio pauses its film when another app comes to the front. The notification is enough.
+
+Build it yourself: `scripts/build-android.sh`. It needs Android Studio, runs the tests and prints the APK path.
+
 ## Configuration
 
 **Voice:** IINA → Settings → Plugins → VoiceOver Stremio → **Preferences** lists the 25 VieNeu voices. A new choice applies to the upcoming lines without reopening the film.
@@ -162,6 +182,7 @@ The settings file is optional: `~/.config/voiceover-stremio/config.toml`. Any ke
 - Films in IINA: only Vietnamese subtitles are read; there is no translation. YouTube uses its own auto-translation.
 - YouTube: one tab at a time has the voice-over (the tab that plays last takes it).
 - Ad blockers (AdGuard and others) can break YouTube's own subtitles. The extension then fetches the subtitle itself, so the voice-over usually still works; if a video still says "Phụ đề YouTube trống", turn the blocker off for youtube.com.
+- Android: Google's Vietnamese voice, not the Mac's VieNeu voice; tested with Stremio 2.3.2; films whose Vietnamese subtitles are missing on OpenSubtitles get no voice-over.
 - More in [docs/project-roadmap.md](docs/project-roadmap.md).
 
 ## Development

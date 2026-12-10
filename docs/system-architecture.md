@@ -22,6 +22,18 @@ Stremio --(URL phim)--> IINA + plugin JS --HTTP 127.0.0.1:47811--> companion (Py
 - `background.js`: chỉ nó gọi `http://127.0.0.1:47811` (host permission). Một tab giữ phiên; tab khác bấm phát ⇒ `needSession` ⇒ giành phiên. Đóng tab ⇒ `/stop`.
 - Server: `/session` có `cues` ⇒ `Session.start_with_cues` (không tìm OpenSubtitles); `/session` bắt buộc `Content-Type: application/json` để trang web lạ không gửi chữ vào đọc được.
 
+## App Android (`android-app/`)
+
+Chạy trên điện thoại, không cần companion:
+
+- `PlayerWatcher`: một NotificationListenerService. Nó đọc MediaSession của Stremio (`com.stremio.one`): trạng thái, vị trí, tốc độ, tên phim/tập.
+- `Hub` / `Engine`: điều phối mọi thứ.
+  - Nhận ra phim theo hai cách. Cách đầu: `StremioServer` đọc `127.0.0.1:11470` để lấy tên tệp đang phát, `guessMedia` đoán phim từ tên tệp, rồi `Cinemeta` tra ra mã phim. Nếu không có tệp nào khớp, `Cinemeta.lookupByTitle` tra theo tên phim và tên tập.
+  - `Subtitles` tải phụ đề tiếng Việt từ OpenSubtitles v3 và chọn bản khớp nhất. Các phần đọc, lọc và xếp hạng phụ đề được chuyển từ mã Python của companion.
+  - `Planner` (cũng chuyển từ companion) quyết định đọc hay bỏ từng câu.
+- `Speaker`: dùng TextToSpeech vi-VN để tạo trước 3 câu thành tệp, nhờ đó biết độ dài từng câu. Câu nào quá dài thì tạo lại với tốc độ nhanh hơn, tối đa ×1.3. Khi đọc, app xin `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` để Android hạ tiếng phim.
+- `VoiceOverService`: dịch vụ nền loại mediaPlayback, có thông báo và nút tạm dừng. Android chỉ cho xin hạ tiếng phim khi app đang có dịch vụ nền như vậy.
+
 ## Companion
 - Server bind trước, nạp engine ở thread nền (`/health` trả `engine: loading` rồi tên engine).
 - Luồng phim: tên file -> (guessit) tên/năm/mùa/tập -> Cinemeta IMDB id -> addon OpenSubtitles (`vie`) -> chọn bản gần tên release nhất -> làm sạch -> lịch câu.

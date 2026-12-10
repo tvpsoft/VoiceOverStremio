@@ -1,5 +1,11 @@
 # Changelog
 
+## Android 0.1.0 — 2026-12-10
+
+- **Stremio on Android**: app `android-app/` reads Vietnamese subtitles aloud in time with Stremio's player on the same phone, with Google's Vietnamese voice; the film is ducked while it speaks. No Mac needed. / Thuyết minh Stremio trên điện thoại Android.
+- Finds the film from Stremio's streaming server (file name) or from the player's title and episode name; Vietnamese subtitles from OpenSubtitles v3, ranked against the file.
+- Follows play, pause and seek; a notification with a pause button; one setup screen (notification access, Vietnamese voice, speech rate, try the voice).
+
 ## 0.3.0 — 2026-12-10
 
 - **YouTube in Chrome and Firefox**: browser extension `browser-extension/` reads YouTube's Vietnamese subtitles, or YouTube's auto-translation to Vietnamese, with the same voice and ducking; skips ads, follows in-page navigation, one tab at a time. / Thuyết minh video YouTube trên Chrome và Firefox.

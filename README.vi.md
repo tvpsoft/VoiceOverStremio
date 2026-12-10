@@ -127,6 +127,26 @@ Mỗi lúc chỉ một trình phát có thuyết minh: trình phát mở sau cù
 
 Tiện ích chỉ nói chuyện với `127.0.0.1:47811` trên máy Mac; phụ đề lấy từ chính YouTube.
 
+## Stremio trên Android
+
+App Android, nằm trong `android-app/`, làm việc tương tự trên điện thoại. Không cần máy Mac, dùng được ở nhà hay ra ngoài. App chạy cạnh Stremio:
+
+1. Đọc trạng thái trình phát của Stremio: đang phát, tạm dừng hay tua, và đang xem phim, tập nào.
+2. Nhận ra phim nhờ máy chủ phát phim của chính Stremio, hoặc theo tên phim.
+3. Tải phụ đề tiếng Việt từ OpenSubtitles.
+4. Đọc từng câu bằng giọng tiếng Việt của Android (Google). Trong lúc đọc, Android tự hạ tiếng phim.
+
+Cài đặt:
+
+1. Tải `voiceover-stremio-android-<phiên bản>.apk` từ [Releases](https://github.com/tvpsoft/VoiceOverStremio/releases) về điện thoại rồi mở. Khi Android hỏi, cho phép cài từ nguồn đó.
+2. Mở **VoiceOver Stremio** và bấm **Cấp quyền đọc trình phát**. Trong mục *Quyền truy cập thông báo*, bật app lên. App dùng quyền này để biết Stremio đang phát đến đâu, không đọc gì khác.
+3. Nếu màn hình hiện nút **Cài giọng tiếng Việt**, bấm vào để cài giọng tiếng Việt cho bộ đọc của Google. Bấm **Thử giọng** để nghe thử.
+4. Mở Stremio và xem như thường. Thông báo "Đang thuyết minh: …" sẽ hiện ra, có nút tạm dừng thuyết minh.
+
+Đừng mở app trong lúc xem phim: Stremio tự tạm dừng phim khi một app khác hiện lên trước. Mọi thao tác cần thiết đã có trên thông báo.
+
+Tự build: chạy `scripts/build-android.sh`. Cần có Android Studio. Lệnh này chạy bài kiểm tra rồi in ra đường dẫn file APK.
+
 ## Cấu hình
 
 **Giọng đọc:** IINA → Settings → Plugins → VoiceOver Stremio → **Preferences** có danh sách 25 giọng VieNeu. Chọn giọng mới thì các câu sắp đọc dùng giọng đó ngay, không cần mở lại phim.
@@ -160,6 +180,7 @@ File cấu hình không bắt buộc: `~/.config/voiceover-stremio/config.toml`.
 - Phim trong IINA: chỉ đọc phụ đề tiếng Việt, không dịch. YouTube thì dùng bản tự dịch của YouTube.
 - YouTube: mỗi lúc một tab có thuyết minh (tab bấm phát sau cùng sẽ giành lấy).
 - Trình chặn quảng cáo (AdGuard…) có thể làm hỏng phụ đề của chính YouTube. Khi đó tiện ích tự tải phụ đề nên thường vẫn có thuyết minh; nếu vẫn báo "Phụ đề YouTube trống", hãy tắt trình chặn cho riêng youtube.com.
+- Android: dùng giọng tiếng Việt của Google, không phải giọng VieNeu như trên Mac; đã thử với Stremio 2.3.2; phim không có phụ đề tiếng Việt trên OpenSubtitles thì không có thuyết minh.
 - Xem thêm trong [docs/project-roadmap.md](docs/project-roadmap.md).
 
 ## Phát triển
