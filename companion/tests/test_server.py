@@ -205,3 +205,21 @@ def test_new_session_changes_owner(server):
     client.post("/session", json={"url": "film"})  # IINA takes it back
     assert client.post("/state", json=STATE).json()["speaking"] is True
     assert client.post("/state", json=dict(STATE, client="browser")).json()["inactive"] is True
+
+
+def test_cors_only_for_browser_extensions(server):
+    client, _ = server
+    ext = {"Origin": "moz-extension://1234-abcd"}
+    r = client.get("/health", headers=ext)
+    assert r.headers["Access-Control-Allow-Origin"] == "moz-extension://1234-abcd"
+    pre = client.options("/state", headers={**ext, "Access-Control-Request-Method": "POST",
+                                            "Access-Control-Request-Headers": "content-type",
+                                            "Access-Control-Request-Private-Network": "true"})
+    assert pre.status_code == 204
+    assert "POST" in pre.headers["Access-Control-Allow-Methods"]
+    assert "content-type" in pre.headers["Access-Control-Allow-Headers"].lower()
+    assert pre.headers["Access-Control-Allow-Private-Network"] == "true"
+    assert client.get("/health", headers={"Origin": "chrome-extension://x"}).headers["Access-Control-Allow-Origin"] == "chrome-extension://x"
+    web = client.get("/health", headers={"Origin": "https://evil.example"})
+    assert "Access-Control-Allow-Origin" not in web.headers
+    assert client.options("/state", headers={"Origin": "https://evil.example"}).status_code == 403

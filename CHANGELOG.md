@@ -6,6 +6,7 @@
 - `/session` accepts `cues` from the player and requires a JSON content type.
 - TED-style "Translator:/Reviewer:" credit lines are not read.
 - One player owns the session (`client` field): IINA open in the background no longer cancels a YouTube voice-over; IINA takes it back when playback resumes. Tabs no longer steal it from each other.
+- Firefox: the companion answers CORS (incl. private-network preflight) for browser-extension origins only, so Firefox extensions can reach it; the pop-up asks for missing site access.
 - Menu "Khởi động lại" relaunches the app bundle (keeps the menu bar icon).
 
 ## 0.2.0 — 2026-12-10

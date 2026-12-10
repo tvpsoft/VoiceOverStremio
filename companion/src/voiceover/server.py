@@ -48,9 +48,34 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - stdlib signature
         log.debug("%s %s", self.address_string(), format % args)
 
+    def _extension_origin(self) -> str | None:
+        """Origin of a browser extension (the YouTube extension), else None. Web pages cannot
+        claim these origins, so they still get no CORS access."""
+        origin = self.headers.get("Origin") or ""
+        return origin if origin.startswith(("moz-extension://", "chrome-extension://")) else None
+
+    def _cors(self) -> None:
+        origin = self._extension_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+
+    def do_OPTIONS(self) -> None:  # noqa: N802 - CORS preflight (Firefox extensions)
+        origin = self._extension_origin()
+        self.send_response(204 if origin else 403)
+        if origin:
+            self._cors()
+            self.send_header("Access-Control-Allow-Methods", "GET, POST")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.send_header("Access-Control-Max-Age", "600")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _send(self, code: int, payload: dict[str, Any]) -> None:
         data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
+        self._cors()
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()

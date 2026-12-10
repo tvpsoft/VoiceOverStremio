@@ -20,6 +20,7 @@ async function call(path, body) {
     var data = await r.json().catch(function () { return {}; });
     return r.ok ? { ok: true, data: data } : { ok: false, error: "http " + r.status, data: data };
   } catch (e) {
+    console.warn("[VoiceOver] %s %s failed: %s", body === undefined ? "GET" : "POST", path, e && e.message);
     return { ok: false, error: "offline" };
   } finally {
     clearTimeout(timer);
@@ -63,4 +64,11 @@ chrome.tabs.onRemoved.addListener(function (tabId) {
     activeTab = null;
     call("/stop", {});
   }
+});
+
+// Startup self-check, visible in the extension's console (about:debugging → Inspect).
+chrome.permissions.contains({ origins: ["http://127.0.0.1:47811/*", "https://www.youtube.com/*"] }).then(function (has) {
+  call("/health").then(function (r) {
+    console.info("[VoiceOver] site access %s; companion %s", has ? "granted" : "MISSING", r.ok ? "reachable" : "unreachable (" + r.error + ")");
+  });
 });
