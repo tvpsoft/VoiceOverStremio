@@ -60,8 +60,13 @@ class VoiceOutput:
         self._pos = 0
         self._closed = False
         self._stop = threading.Event()
-        self._name, self._rate = self._query()
-        self._stream = self._open(self._rate)
+        self._name = ""
+        self._rate = 48000.0
+        self._stream: Any = None
+        try:
+            self._check_device()
+        except Exception as e:  # noqa: BLE001 - no device must not crash the companion
+            log.warning("no usable output device (%s); will retry", e)
         self._thread: threading.Thread | None = None
         if monitor_interval > 0:
             self._thread = threading.Thread(
@@ -98,23 +103,31 @@ class VoiceOutput:
 
     def _check_device(self) -> None:
         name, rate = self._query()
-        if self._closed or name == self._name:
+        if self._closed or (name == self._name and self._stream is not None):
             return
-        log.info("output device changed: %s -> %s", self._name, name)
+        log.info("output device changed: %s -> %s", self._name or "(none)", name)
         old = self._stream
+        self._stream = None
+        self._name = ""  # forces a retry on the next poll if opening fails
         with self._lock:
             self._buf = np.zeros(0, dtype=np.float32)
             self._pos = 0
-        for op in (old.stop, old.close):
-            try:
-                op()
-            except Exception as e:  # noqa: BLE001
-                log.warning("closing old stream: %s", e)
-        self._name, self._rate = name, rate
-        self._stream = self._open(rate)
+        if old is not None:
+            for op in (old.stop, old.close):
+                try:
+                    op()
+                except Exception as e:  # noqa: BLE001
+                    log.warning("closing old stream: %s", e)
+        stream = self._open(rate)  # raises -> stays closed, next poll retries
+        self._rate = float(rate)
+        self._stream = stream
+        self._name = name
 
     # -- public API ------------------------------------------------------
     def play(self, clip: Clip, speed: float = 1.0) -> float:
+        """Returns real duration (s); 0.0 and nothing played when no stream is open."""
+        if self._stream is None:
+            return 0.0
         if speed != 1.0:
             clip = stretch(clip, speed)
         samples = _resample(clip.samples, clip.sample_rate, int(self._rate))
@@ -139,7 +152,8 @@ class VoiceOutput:
         return self._cfg.device_offsets_ms.get(self._name, 0)
 
     def latency_s(self) -> float:
-        return float(self._stream.latency) + self._offset_ms() / 1000
+        base = float(self._stream.latency) if self._stream is not None else 0.0
+        return base + self._offset_ms() / 1000
 
     def adjust_offset(self, delta_ms: int) -> int:
         new = self._offset_ms() + int(delta_ms)
@@ -152,8 +166,9 @@ class VoiceOutput:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=2)
-        for op in (self._stream.stop, self._stream.close):
-            try:
-                op()
-            except Exception as e:  # noqa: BLE001
-                log.warning("closing stream: %s", e)
+        if self._stream is not None:
+            for op in (self._stream.stop, self._stream.close):
+                try:
+                    op()
+                except Exception as e:  # noqa: BLE001
+                    log.warning("closing stream: %s", e)

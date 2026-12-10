@@ -138,3 +138,49 @@ def test_callback_never_raises():
     out.play(tone(0.1))
     env.streams[0].callback(None, 10, None, None)  # bad buffer
     out.close()
+
+
+def test_no_output_device_does_not_crash():
+    env = Env()
+    env.device = None
+
+    def query():
+        if env.device is None:
+            raise RuntimeError("no device")
+        return env.device
+
+    env.query = query
+    out, env = make(env=env)
+    assert out.play(tone(1.0)) == 0.0
+    assert out.latency_s() == 0.0
+    assert out.busy_remaining() == 0.0
+    out.flush()
+    env.device = ("Speakers", 48000.0)
+    out._check_device()
+    assert len(env.streams) == 1
+    assert out.device_name() == "Speakers"
+    assert out.play(tone(1.0)) == pytest.approx(1.0, abs=0.01)
+    out.close()
+
+
+def test_reopen_failure_retries_next_poll():
+    out, env = make()
+    out.play(tone(1.0))
+    env.device = ("AirPods", 24000.0)
+    real = env.factory
+    calls = {"n": 0}
+
+    def flaky(rate, cb):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("PortAudioError")
+        return real(rate, cb)
+
+    out._factory = flaky
+    with pytest.raises(RuntimeError):
+        out._check_device()
+    assert out.busy_remaining() == 0.0
+    out._check_device()
+    assert env.streams[-1].samplerate == 24000
+    assert out.device_name() == "AirPods"
+    out.close()
