@@ -176,6 +176,12 @@
         return;
       }
       var d = r.data || {};
+      if (d.inactive) {
+        // IINA (or another player) opened the session since; take it back on play only.
+        setDuck(false);
+        if (claim) { claim = false; await startSession(); }
+        return;
+      }
       setDuck(!!d.speaking);
       (d.osd || []).forEach(osd);
       if (typeof d.enabled === "boolean" && d.enabled !== settings.enabled) {

@@ -7,6 +7,7 @@ var TIMEOUT_MS = 2500;
 var activeTab = null;
 
 async function call(path, body) {
+  if (body !== undefined) body = Object.assign({ client: "browser" }, body);
   var ctl = new AbortController();
   var timer = setTimeout(function () { ctl.abort(); }, TIMEOUT_MS);
   try {

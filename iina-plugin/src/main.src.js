@@ -14,6 +14,7 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
   var inFlight = false;
   var reqSeq = 0;
   var sessionOk = false;
+  var claim = false; // after a pause: resuming takes the voice-over back from a browser tab
   var sessionPending = false;
   var startSettled = false;
   var loadGen = 0;
@@ -152,6 +153,7 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
     } catch (e) { return; }
     if (!isNum(payload.position) || !isNum(payload.speed) || typeof payload.paused !== "boolean") return;
     if (!isNum(payload.sub_delay)) payload.sub_delay = 0;
+    if (payload.paused) claim = true;
     inFlight = true;
     var gen = loadGen;
     var seq = ++reqSeq;
@@ -168,6 +170,16 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
       if (r.statusCode !== 200) throw new Error("status " + r.statusCode);
       var d = r.data || {};
       reporter.ok();
+      if (d.inactive) {
+        // A browser tab opened its own session since: stay quiet until the user resumes here.
+        safe(function () { ducker.restore(); });
+        if (!payload.paused && claim && !sessionPending) {
+          claim = false;
+          sessionPending = true;
+          postSession().then(function (ok) { sessionOk = ok; sessionPending = false; });
+        }
+        return;
+      }
       safe(function () { mirrorCompanion(d); });
       safe(function () { ducker.update(!!d.speaking); });
       var osd = d.osd || [];

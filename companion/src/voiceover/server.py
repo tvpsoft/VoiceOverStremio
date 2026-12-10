@@ -91,7 +91,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send(404, {"ok": False, "error": "not found"})
                 return
             body = self._body() if method == "POST" else {}
-            payload = route(self.server.session, body)
+            payload = self.server.route_owned(route, path, body)
             if route is _health:
                 payload = _health_with_mode(self.server, payload)
             self._send(200, payload)
@@ -217,6 +217,23 @@ class CompanionServer(ThreadingHTTPServer):
     }
 
     mode = "serve"  # "menubar" when run by the menu bar app; a second app must not replace it
+    owner: str | None = None  # player that opened the current session ("iina", "browser")
+
+    def route_owned(self, route: Any, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        """One session, several players (IINA, browser tabs): the player that opened the
+        session drives it; reports from the others are ignored until they open their own."""
+        client = _opt_str(body, "client") or "iina"  # the IINA plugin predates this field
+        if path == "/session":
+            payload = route(self.session, body)
+            self.owner = client
+            return payload
+        if path in ("/state", "/stop") and self.owner is not None and client != self.owner:
+            if path == "/state":
+                return {"speaking": False, "osd": [], "inactive": True}
+            return {"ok": True, "inactive": True}
+        if path == "/stop":
+            self.owner = None
+        return route(self.session, body)
 
     def __init__(self, session: Any, port: int, host: str = HOST) -> None:
         self.session = session  # may be attached after binding (see __main__)

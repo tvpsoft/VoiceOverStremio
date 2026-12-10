@@ -180,3 +180,28 @@ def test_session_with_cues_needs_json_content_type(server):
     client, session = server
     r = client.post("/session", content=b'{"url":"u","cues":[]}', headers={"Content-Type": "text/plain"})
     assert r.status_code == 415
+
+
+STATE = {"position": 1.0, "paused": False, "speed": 1.0, "sub_delay": 0.0, "enabled": True}
+
+
+def test_only_the_session_owner_drives_playback(server):
+    client, session = server
+    client.post("/session", json={"url": "u", "cues": [], "client": "browser"})
+    session.calls.clear()
+    r = client.post("/state", json=STATE)  # IINA (no client field) is not the owner
+    assert r.json() == {"speaking": False, "osd": [], "inactive": True}
+    assert client.post("/stop", json={}).json() == {"ok": True, "inactive": True}
+    assert session.calls == []
+    r = client.post("/state", json=dict(STATE, client="browser"))
+    assert r.json()["speaking"] is True
+    assert client.post("/stop", json={"client": "browser"}).json() == {"ok": True}
+    assert session.calls[-1] == ("stop",)
+
+
+def test_new_session_changes_owner(server):
+    client, session = server
+    client.post("/session", json={"url": "u", "cues": [], "client": "browser"})
+    client.post("/session", json={"url": "film"})  # IINA takes it back
+    assert client.post("/state", json=STATE).json()["speaking"] is True
+    assert client.post("/state", json=dict(STATE, client="browser")).json()["inactive"] is True

@@ -231,3 +231,24 @@ test("companion start tries the menu bar app, then the CLI", async () => {
     if (expected === 2) assert.strictEqual(JSON.stringify(t.execs[1]), JSON.stringify(["~/x", ["serve"]]));
   }
 });
+
+test("inactive (a browser owns the voice-over): IINA takes it back only when playback resumes", async () => {
+  const t = setup({ respond: (p) => (p === "/state"
+    ? { statusCode: 200, data: { speaking: true, osd: [], inactive: true } }
+    : { statusCode: 200, data: {} }) });
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  const sessions = () => t.posts.filter((p) => p.path === "/session").length;
+  assert.strictEqual(sessions(), 1);
+  t.tick(); await flush(); await flush();
+  t.tick(); await flush(); await flush();
+  assert.strictEqual(sessions(), 1); // playing all along: no fight with the browser
+  assert.ok(t.sets.every((v) => v === 100)); // never ducked for someone else's voice
+  t.status.paused = true;
+  t.tick(); await flush(); await flush();
+  t.status.paused = false; // the user resumes the film in IINA
+  t.tick(); await flush(); await flush(); await flush();
+  assert.strictEqual(sessions(), 2);
+  t.tick(); await flush(); await flush(); await flush();
+  assert.strictEqual(sessions(), 2);
+});
