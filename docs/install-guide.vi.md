@@ -101,6 +101,8 @@ open ~/VoiceOverStremio/build/VoiceOver.iinaplugin-*.iinaplgz
 
 Trên Chrome: mở `chrome://extensions`, bật **Developer mode** (góc trên bên phải), bấm **Load unpacked** và chọn thư mục `VoiceOverStremio/browser-extension/src` trong thư mục người dùng của bạn. Sau đó mở một video YouTube bất kỳ: góc video hiện thông báo đang dùng phụ đề nào, và giọng thuyết minh bắt đầu. Firefox: xem README.
 
+Nếu video không có tiếng: mở **Details** của tiện ích, mục **Site access**, bật cả hai công tắc `youtube.com` và `127.0.0.1`, bấm ↻ rồi tải lại trang YouTube.
+
 ## Dùng hằng ngày
 
 Bạn không cần mở Terminal nữa. Chỉ việc bấm Play trong Stremio như bình thường; plugin tự bật chương trình đọc.

@@ -5,6 +5,8 @@
 - **YouTube in Chrome and Firefox**: browser extension `browser-extension/` reads YouTube's Vietnamese subtitles, or YouTube's auto-translation to Vietnamese, with the same voice and ducking; skips ads, follows in-page navigation, one tab at a time. / Thuyết minh video YouTube trên Chrome và Firefox.
 - `/session` accepts `cues` from the player and requires a JSON content type.
 - TED-style "Translator:/Reviewer:" credit lines are not read.
+- One player owns the session (`client` field): IINA open in the background no longer cancels a YouTube voice-over; IINA takes it back when playback resumes. Tabs no longer steal it from each other.
+- Menu "Khởi động lại" relaunches the app bundle (keeps the menu bar icon).
 
 ## 0.2.0 — 2026-12-10
 

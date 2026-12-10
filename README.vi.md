@@ -118,7 +118,10 @@ Giọng thuyết minh dùng được cả cho video YouTube trên trình duyệt
 
 1. Mở `chrome://extensions`, bật **Developer mode** (góc trên bên phải).
 2. Bấm **Load unpacked**, chọn thư mục `browser-extension/src` trong dự án (sau khi cài nhanh là `~/VoiceOverStremio/browser-extension/src`).
-3. Mở một video YouTube. Góc video hiện thông báo đang dùng phụ đề nào.
+3. Trong **Details** của tiện ích, mục **Site access**: bật cả `https://www.youtube.com/*` lẫn `http://127.0.0.1:47811/*` (công tắc màu sáng là đang bật).
+4. Mở một video YouTube. Góc video hiện thông báo đang dùng phụ đề nào.
+
+Mỗi lúc chỉ một trình phát có thuyết minh: trình phát mở sau cùng. IINA để mở ở nền không làm phiền YouTube; bấm phát trong IINA (sau khi tạm dừng) sẽ lấy lại thuyết minh.
 
 **Firefox** (bản 128 trở lên): mở `about:debugging#/runtime/this-firefox`, bấm **Load Temporary Add-on…** và chọn `browser-extension/src/manifest.json`. Firefox gỡ tiện ích tạm khi thoát; muốn giữ lâu dài thì ký file `build/voiceover-youtube-<phiên bản>.zip` dạng unlisted trên [addons.mozilla.org](https://addons.mozilla.org/developers/).
 

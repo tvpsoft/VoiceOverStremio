@@ -101,6 +101,8 @@ open ~/VoiceOverStremio/build/VoiceOver.iinaplugin-*.iinaplgz
 
 In Chrome: open `chrome://extensions`, switch on **Developer mode** (top right), click **Load unpacked** and choose the folder `VoiceOverStremio/browser-extension/src` in your home folder. Then open any YouTube video: a notice in its corner says which subtitle is read, and the voice-over starts. Firefox: see the README.
 
+No voice? In the extension's **Details** → **Site access**, switch on both `youtube.com` and `127.0.0.1`, press ↻ and reload the YouTube page.
+
 ## Everyday use
 
 You do not need Terminal any more. Press Play in Stremio as usual; the plugin starts the voice program by itself.

@@ -120,7 +120,10 @@ The same voice-over works for YouTube videos in the browser, through the **Voice
 
 1. Open `chrome://extensions` and switch on **Developer mode** (top right).
 2. Click **Load unpacked** and choose the `browser-extension/src` folder in the project (`~/VoiceOverStremio/browser-extension/src` after the quick install).
-3. Open a YouTube video. A notice in the corner of the video shows which subtitle is read.
+3. In the extension's **Details**, under **Site access**, make sure both `https://www.youtube.com/*` and `http://127.0.0.1:47811/*` are switched on.
+4. Open a YouTube video. A notice in the corner of the video shows which subtitle is read.
+
+One player at a time has the voice-over: the one that opened it last. IINA left open in the background does not disturb YouTube; pressing Play in IINA (after a pause) takes the voice-over back.
 
 **Firefox** (128 or later): open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and choose `browser-extension/src/manifest.json`. Firefox removes temporary add-ons when it quits; to keep it, sign `build/voiceover-youtube-<version>.zip` as an unlisted add-on on [addons.mozilla.org](https://addons.mozilla.org/developers/).
 
