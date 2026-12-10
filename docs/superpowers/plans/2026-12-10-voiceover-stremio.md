@@ -48,7 +48,7 @@
 - [ ] **Step 1:** `git init` ở gốc repo; `.gitignore` gồm `.venv/`, `__pycache__/`, `*.wav`, `.pytest_cache/`.
 - [ ] **Step 2:** `companion/pyproject.toml`: `requires-python = ">=3.10"`, deps ở Tech Stack, dev dep `pytest`, build backend `hatchling`. Chạy `cd companion && uv sync` → thành công.
 - [ ] **Step 3:** `scripts/bench_tts.py`: nạp `Vieneu()` (và `Vieneu(mode="v3nano")`), đọc 20 câu tiếng Việt cố định trong script (câu thoại phim 3–15 từ), in cho mỗi model: thời gian nạp, RTF trung bình, RTF p95, sample rate. Lưu 3 file mẫu `bench_<model>_<i>.wav` vào scratch.
-- [ ] **Step 4:** Chạy `uv run python scripts/bench_tts.py`. Ghi kết quả vào `docs/tts-benchmark.md`. Quy tắc: Turbo RTF p95 `< 0.8` → mặc định `turbo`; ngược lại `v3nano`. Nếu cả hai `≥ 1.0` → DỪNG, báo người dùng.
+- [ ] **Step 4:** Chạy `uv run python scripts/bench_tts.py`. Ghi kết quả vào `docs/tts-benchmark.md`. Quy tắc: Turbo RTF p95 `< 0.8` → mặc định `v3turbo`; ngược lại `v3nano`. Nếu cả hai `≥ 1.0` → DỪNG, báo người dùng.
 - [ ] **Step 5:** Commit `chore: scaffold companion + TTS benchmark`.
 
 ### Task 1: Cấu hình
@@ -61,7 +61,7 @@
 @dataclass
 class Config:
     voice: str = "Hải Đăng"
-    tts_model: str = "turbo"          # từ Task 0
+    tts_model: str = "v3turbo"        # từ Task 0 ("v3turbo" | "v3nano")
     duck_ratio: float = 0.30
     max_speedup: float = 1.3
     max_lag_s: float = 2.0
@@ -180,7 +180,7 @@ class AudioCache:
 ```
 
 - [ ] **Step 1: Failing tests** — `test_fit_no_stretch_when_fits` (clip 1.0 s, slot 2.0 → duration 1.0), `test_fit_speeds_up` (clip 2.4 s, slot 2.0 → ≈2.0 ±0.05), `test_fit_caps_speedup` (clip 4.0 s, slot 2.0, max 1.3 → ≈3.08 ±0.05), `test_slot_for_last_cue`, `test_say_engine_produces_audio` (skip nếu không có `say`; text "Xin chào" → duration > 0.3), `test_cache_roundtrip` (put/get bằng nhau, sample_rate giữ nguyên; key khác → None), `test_make_engine_falls_back` (monkeypatch VieNeuEngine ném lỗi → `SayEngine`).
-- [ ] **Step 2:** FAIL. **Step 3:** `stretch` dùng `audiotsm` WSOLA; `SayEngine` chạy `say -v Linh -o <tmp>.aiff` rồi đọc bằng `soundfile`; cache lưu FLAC tại `root/<sub_sha>/<engine>/<cue_index>.flac`. VieNeu: `Vieneu()` hoặc `Vieneu(mode="v3nano")`, `infer(text, voice=…)`.
+- [ ] **Step 2:** FAIL. **Step 3:** `stretch` dùng `audiotsm` WSOLA; `SayEngine` chạy `say -v Linh -o <tmp>.aiff` rồi đọc bằng `soundfile`; cache lưu FLAC tại `root/<sub_sha>/<engine>/<cue_index>.flac`. VieNeu: `Vieneu(mode=cfg.tts_model)` (`"v3turbo"` | `"v3nano"`), `audio = tts.infer(text, voice=…)` là float32 ndarray, sample rate = `tts.sample_rate`. Nạp model mất ~32 s trên M2 Max.
 - [ ] **Step 4:** PASS. **Step 5:** Commit `feat: tts engines, fitting, cache`.
 
 ### Task 6: Đồng hồ phát + bộ lập lịch (logic thuần)
