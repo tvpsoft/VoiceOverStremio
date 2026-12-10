@@ -42,7 +42,7 @@ function setup(opts = {}) {
     utils: { exec: () => Promise.resolve(), resolvePath: (x) => x },
     menu: { addItem() {}, item: () => ({}) },
     console: { log() {} },
-    preferences: { get: (k) => (k === "port" ? 47811 : "~/x") },
+    preferences: { get: (k) => (k === "port" ? 47811 : k === "voice" ? opts.voice : "~/x") },
   };
   const ctx = {
     iina, module: undefined,
@@ -182,4 +182,14 @@ test("sub_add in /state reply loads and selects the subtitle in IINA", async () 
   for (let i = 0; i < 6; i++) await flush();
   t.tick(); await flush(); await flush();
   assert.strictEqual(JSON.stringify(t.commands.filter((c) => c[0] === "sub-add")), JSON.stringify([["sub-add", ["/c/subs/a.srt", "select", "Tiếng Việt"]]]));
+});
+
+test("voice preference is sent with every /state", async () => {
+  const t = setup({ voice: "Mai Anh" });
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  t.tick(); await flush();
+  const st = t.posts.filter((p) => p.path === "/state");
+  assert.strictEqual(st.length, 1);
+  assert.strictEqual(st[0].options.data.voice, "Mai Anh");
 });

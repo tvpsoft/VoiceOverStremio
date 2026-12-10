@@ -36,6 +36,7 @@ OSD_NOT_FOUND = "Không tìm thấy phụ đề tiếng Việt — hãy chọn p
 OSD_USING = "Đang dùng phụ đề: {}"
 OSD_ENABLED = "Thuyết minh: bật"
 OSD_DISABLED = "Thuyết minh: tắt"
+OSD_VOICE = "Giọng đọc: {}"
 
 TICK_S = 0.02
 HEARTBEAT_TIMEOUT_S = 3.0
@@ -84,6 +85,7 @@ class Session:
         self._epoch = 0
         self._loop_stop = threading.Event()
         self._loop: threading.Thread | None = None
+        self._voice_req = ""  # voice the player asked for; "" = cfg.voice
         self._reset_film()
 
     def _reset_film(self) -> None:
@@ -121,10 +123,34 @@ class Session:
     def set_engine(self, engine: TTSEngine) -> None:
         """Engine finished loading: start a generator for already-loaded cues."""
         with self._lock:
-            self._engine = engine
+            self._engine = self._voiced(engine)
             if self._cues and self._generator is None:
                 self._generator = self._new_generator()
                 self._swap_generators(None, self._generator)
+
+    def _voiced(self, engine: TTSEngine) -> TTSEngine:
+        with_voice = getattr(engine, "with_voice", None)
+        return with_voice(self._voice_req or self._cfg.voice) if with_voice is not None else engine
+
+    def set_voice(self, voice: str) -> None:
+        """Player picked a voice ("" = config default). Upcoming lines are re-synthesized in it."""
+        with self._lock:
+            if voice == self._voice_req:
+                return
+            self._voice_req = voice
+            engine = self._engine
+            if engine is None:
+                return  # applied by set_engine
+            new = self._voiced(engine)
+            if new is engine:
+                return
+            self._engine = new
+            log.info("voice changed: %s", new.name)
+            self._osd.append(OSD_VOICE.format(getattr(new, "voice", new.name)))
+            if self._cues:
+                old = self._generator
+                self._generator = self._new_generator()
+                self._swap_generators(old, self._generator)
 
     def start(self, url: str, title: str | None) -> None:
         with self._lock:

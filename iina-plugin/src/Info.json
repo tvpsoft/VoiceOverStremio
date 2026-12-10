@@ -17,8 +17,10 @@
   ],
   "preferenceDefaults": {
     "companionPath": "~/.local/bin/voiceover-companion",
-    "port": 47811
+    "port": 47811,
+    "voice": ""
   },
   "ghRepo": "tvpsoft/VoiceOverStremio",
-  "description": "Reads Vietnamese subtitles aloud as a voice-over (VieNeu-TTS) for Stremio films played in IINA."
+  "description": "Reads Vietnamese subtitles aloud as a voice-over (VieNeu-TTS) for Stremio films played in IINA.",
+  "preferencesPage": "pref.html"
 }

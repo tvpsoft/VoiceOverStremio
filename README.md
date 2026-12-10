@@ -79,11 +79,13 @@ voiceover-companion serve -v
 
 ## Configuration
 
+**Voice:** IINA → Settings → Plugins → VoiceOver Stremio → **Preferences** lists the 25 VieNeu voices. A new choice applies to the upcoming lines without reopening the film.
+
 The settings file is optional: `~/.config/voiceover-stremio/config.toml`. Any key you leave out uses its default.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `voice` | `"Hải Đăng"` | VieNeu voice |
+| `voice` | `"Hải Đăng"` | Default VieNeu voice (the plugin's voice setting overrides it) |
 | `tts_model` | `"v3turbo"` | `"v3turbo"`, or `"v3nano"` (lighter, for slower machines) |
 | `duck_ratio` | `0.30` | Film volume while the voice speaks (0 to 1) |
 | `max_speedup` | `1.3` | Most the voice may be sped up to fit a gap |

@@ -26,6 +26,9 @@ class FakeSession:
         path, self.show = self.show, None
         return path
 
+    def set_voice(self, voice):
+        self.calls.append(("voice", voice))
+
     def adjust_offset(self, delta_ms):
         self.calls.append(("offset", delta_ms))
         return "Fake Speakers", 40 + delta_ms
@@ -101,3 +104,15 @@ def test_state_returns_sub_add_once(server):
             "sub_file": None, "enabled": True}
     assert client.post("/state", json=body).json()["sub_add"] == "/tmp/cache/subs/abc.srt"
     assert "sub_add" not in client.post("/state", json=body).json()
+
+
+def test_state_passes_voice_to_session(server):
+    client, session = server
+    body = {"position": 1.0, "paused": False, "speed": 1.0, "sub_delay": 0.0,
+            "sub_file": None, "enabled": True, "voice": " Mai Anh "}
+    assert client.post("/state", json=body).status_code == 200
+    assert ("voice", "Mai Anh") in session.calls
+    del body["voice"]
+    session.calls.clear()
+    client.post("/state", json=body)
+    assert not [c for c in session.calls if c[0] == "voice"]

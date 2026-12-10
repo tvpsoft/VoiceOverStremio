@@ -101,6 +101,8 @@ You do not need Terminal any more. Press Play in Stremio as usual; the plugin st
 | `Ctrl + Option + [` | Voice a little earlier |
 | `Ctrl + Option + ]` | Voice a little later |
 
+**Change the voice:** IINA → Settings… → Plugins → select **VoiceOver Stremio** → **Preferences** tab → pick a voice (25 male/female voices with Northern, Central and Southern accents). Upcoming lines use it right away and the corner of the screen shows `Giọng đọc: <name>`.
+
 With Bluetooth headphones (AirPods, Galaxy Buds…) the voice is usually late compared to the text. Press `Ctrl + Option + [` a few times until it matches. The setting is remembered separately for each headphone and speaker.
 
 ## If something goes wrong

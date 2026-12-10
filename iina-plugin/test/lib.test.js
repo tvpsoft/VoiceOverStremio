@@ -88,8 +88,10 @@ test("findExternalSubFile null for embedded", () => {
 test("buildStatePayload maps to snake_case schema", () => {
   assert.deepStrictEqual(
     lib.buildStatePayload({ position: 1.5, paused: false, speed: 1, subDelay: 0.2, subFile: null, enabled: true }),
-    { position: 1.5, paused: false, speed: 1, sub_delay: 0.2, sub_file: null, enabled: true }
+    { position: 1.5, paused: false, speed: 1, sub_delay: 0.2, sub_file: null, enabled: true, voice: "" }
   );
+  assert.strictEqual(lib.buildStatePayload({ voice: "Mai Anh" }).voice, "Mai Anh");
+  assert.strictEqual(lib.buildStatePayload({ voice: undefined }).voice, "");
 });
 
 test("reporter shows osd once", () => {

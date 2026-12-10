@@ -117,6 +117,10 @@ def _state(session: Any, body: dict[str, Any]) -> dict[str, Any]:
     )
     if st.speed <= 0:
         raise BadRequest("speed must be > 0")
+    voice = _opt_str(body, "voice")
+    set_voice = getattr(session, "set_voice", None)
+    if voice is not None and set_voice is not None:
+        set_voice(voice.strip())
     speaking, osd = session.on_state(st, _opt_str(body, "sub_file"), _bool(body, "enabled"))
     out: dict[str, Any] = {"speaking": bool(speaking), "osd": list(osd)}
     take = getattr(session, "take_sub_to_show", None)

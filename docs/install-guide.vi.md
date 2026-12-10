@@ -101,6 +101,8 @@ Bạn không cần mở Terminal nữa. Chỉ việc bấm Play trong Stremio nh
 | `Ctrl + Option + [` | Giọng đọc sớm hơn một chút |
 | `Ctrl + Option + ]` | Giọng đọc muộn hơn một chút |
 
+**Đổi giọng đọc:** IINA → Settings… → Plugins → chọn **VoiceOver Stremio** → thẻ **Preferences** → chọn giọng trong danh sách (25 giọng nam/nữ, Bắc/Trung/Nam). Các câu sắp đọc sẽ dùng giọng mới ngay, góc màn hình hiện `Giọng đọc: <tên>`.
+
 Dùng tai nghe Bluetooth (AirPods, Galaxy Buds…) thì giọng đọc thường bị trễ hơn chữ. Bấm `Ctrl + Option + [` vài lần cho tới khi khớp. Máy nhớ mức chỉnh riêng cho từng tai nghe, loa.
 
 ## Khi gặp sự cố

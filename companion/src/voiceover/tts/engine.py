@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import threading
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 import soundfile as sf
@@ -33,15 +33,33 @@ class TTSEngine(Protocol):
 
     def synthesize(self, text: str) -> Clip: ...
 
+    def with_voice(self, voice: str) -> TTSEngine: ...
+
 
 class VieNeuEngine:
-    def __init__(self, voice: str, model: str) -> None:
-        from vieneu import Vieneu  # heavy import; loading takes ~30 s
+    def __init__(self, voice: str, model: str, *, _shared: tuple[Any, threading.Lock] | None = None) -> None:
+        if _shared is None:
+            from vieneu import Vieneu  # heavy import; loading takes ~30 s
 
+            _shared = (Vieneu(mode=model), threading.Lock())
         self.voice = voice
+        self._model = model
         self.name = f"vieneu-{model}-{voice}"
-        self._tts = Vieneu(mode=model)
-        self._lock = threading.Lock()  # one model: a slow-to-stop old generator must not overlap
+        # One model and one lock shared by every voice: a slow-to-stop old generator must not overlap.
+        self._tts, self._lock = _shared
+
+    def with_voice(self, voice: str) -> VieNeuEngine:
+        """Same loaded model, another preset voice. ``self`` if unchanged or unknown."""
+        if voice == self.voice:
+            return self
+        resolve = getattr(self._tts, "resolve_voice_name", None)
+        canonical = resolve(voice) if resolve is not None else voice
+        if canonical is None:
+            log.warning("unknown VieNeu voice %r; keeping %r", voice, self.voice)
+            return self
+        if canonical == self.voice:
+            return self
+        return VieNeuEngine(canonical, self._model, _shared=(self._tts, self._lock))
 
     def synthesize(self, text: str) -> Clip:
         with self._lock:
@@ -55,6 +73,9 @@ class SayEngine:
         self.voice = voice
         self.name = f"say-{voice}"
         self._lock = threading.Lock()
+
+    def with_voice(self, voice: str) -> SayEngine:
+        return self  # fallback engine: VieNeu voice names do not apply to `say`
 
     def synthesize(self, text: str) -> Clip:
         with self._lock:

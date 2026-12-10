@@ -448,3 +448,55 @@ def test_no_subtitle_offered_when_not_found(make_session):
     s.start(VIDEO_URL, None)
     s.on_state(state(0.0), None, True, now=0.0)
     assert s.take_sub_to_show() is None
+
+
+class VoicedEngine:
+    """Fake engine whose voice can be switched, like VieNeuEngine."""
+
+    known = {"Hải Đăng", "Mai Anh", "Trúc Ly"}
+
+    def __init__(self, voice="Hải Đăng"):
+        self.voice = voice
+        self.name = f"fake-{voice}"
+
+    def with_voice(self, voice):
+        if voice == self.voice or voice not in self.known:
+            return self
+        return VoicedEngine(voice)
+
+
+def test_voice_change_restarts_generator_with_new_voice(make_session):
+    s, _ = make_session(engine=VoicedEngine())
+    s.start(VIDEO_URL, None)
+    s.on_state(state(0.0), None, True, now=0.0)
+    old = s.generator
+    s.set_voice("Mai Anh")
+    assert s.engine_name == "fake-Mai Anh"
+    assert s.generator is not old and s.generator.engine.voice == "Mai Anh"
+    _, osd = s.on_state(state(0.5), None, True, now=0.5)
+    assert "Giọng đọc: Mai Anh" in osd
+
+
+def test_same_or_unknown_voice_changes_nothing(make_session):
+    s, _ = make_session(engine=VoicedEngine())
+    s.start(VIDEO_URL, None)
+    s.on_state(state(0.0), None, True, now=0.0)
+    gen = s.generator
+    s.set_voice("Hải Đăng")
+    s.set_voice("Không Có")
+    assert s.generator is gen and s.engine_name == "fake-Hải Đăng"
+
+
+def test_empty_voice_returns_to_config_default(make_session):
+    s, _ = make_session(engine=VoicedEngine())
+    s.set_voice("Trúc Ly")
+    assert s.engine_name == "fake-Trúc Ly"
+    s.set_voice("")
+    assert s.engine_name == f"fake-{Config().voice}"
+
+
+def test_voice_requested_before_engine_loads_is_applied(make_session):
+    s, _ = make_session(engine=None)
+    s.set_voice("Mai Anh")
+    s.set_engine(VoicedEngine())
+    assert s.engine_name == "fake-Mai Anh"

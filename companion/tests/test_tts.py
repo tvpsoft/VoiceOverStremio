@@ -118,3 +118,19 @@ def test_say_synthesize_calls_never_overlap(monkeypatch):
     eng = SayEngine()
     _run_two(lambda: eng.synthesize("x"))
     assert ov.max_active == 1
+
+
+class FakeVieneu:
+    def resolve_voice_name(self, name):
+        return {"Mai Anh": "Mai Anh", "mai": "Mai Anh"}.get(name)
+
+
+def test_vieneu_with_voice_shares_model_and_lock():
+    import threading
+    shared = (FakeVieneu(), threading.Lock())
+    eng = engine_mod.VieNeuEngine("Hải Đăng", "v3turbo", _shared=shared)
+    other = eng.with_voice("mai")  # alias resolves to the preset name
+    assert other.voice == "Mai Anh" and other.name == "vieneu-v3turbo-Mai Anh"
+    assert other._tts is eng._tts and other._lock is eng._lock
+    assert eng.with_voice("Không Có") is eng
+    assert eng.with_voice("Hải Đăng") is eng

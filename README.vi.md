@@ -79,11 +79,13 @@ voiceover-companion serve -v
 
 ## Cấu hình
 
+**Giọng đọc:** IINA → Settings → Plugins → VoiceOver Stremio → **Preferences** có danh sách 25 giọng VieNeu. Chọn giọng mới thì các câu sắp đọc dùng giọng đó ngay, không cần mở lại phim.
+
 File cấu hình không bắt buộc: `~/.config/voiceover-stremio/config.toml`. Khoá nào không có thì dùng giá trị mặc định.
 
 | Khoá | Mặc định | Ý nghĩa |
 |---|---|---|
-| `voice` | `"Hải Đăng"` | Giọng VieNeu |
+| `voice` | `"Hải Đăng"` | Giọng VieNeu mặc định (lựa chọn giọng trong plugin sẽ thay thế) |
 | `tts_model` | `"v3turbo"` | `"v3turbo"`, hoặc `"v3nano"` (nhẹ hơn, cho máy yếu) |
 | `duck_ratio` | `0.30` | Mức tiếng phim khi giọng đọc nói (0 đến 1) |
 | `max_speedup` | `1.3` | Mức tăng tốc giọng đọc tối đa để vừa khoảng trống |

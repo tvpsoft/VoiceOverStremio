@@ -104,6 +104,7 @@ function buildStatePayload(s) {
     sub_delay: s.subDelay,
     sub_file: s.subFile === undefined ? null : s.subFile,
     enabled: s.enabled,
+    voice: typeof s.voice === "string" ? s.voice : "",
   };
 }
 

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px -apple-system, sans-serif; margin: 16px; color: CanvasText; background: transparent; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  select { width: 100%; max-width: 420px; font-size: 13px; }
+  p { color: GrayText; margin: 6px 0 0; max-width: 460px; }
+</style>
+</head>
+<body>
+  <label for="voice">Giọng đọc thuyết minh</label>
+  <select id="voice">
+      <option value="">Mặc định (theo config.toml, thường là Hải Đăng)</option>
+      <option value="Adam bựa">⭐ Adam bựa — Nam · Bắc · Phong cách tự nhiên</option>
+      <option value="Trúc Ly">⭐ Trúc Ly — Nữ · Bắc · Phong cách tự nhiên</option>
+      <option value="Thiện Minh">⭐ Thiện Minh — Nam · Bắc · Phong cách kể chuyện</option>
+      <option value="Mai Anh">⭐ Mai Anh — Nữ · Bắc · Phong cách tin tức</option>
+      <option value="Hải Đăng">⭐ Hải Đăng — Nam · Bắc · Phong cách tự nhiên</option>
+      <option value="Thùy Dung">⭐ Thùy Dung — Nữ · Nam · Phong cách tin tức</option>
+      <option value="Thiền Tâm Đức">⭐ Thiền Tâm Đức — Nam · Bắc · Phong cách kể chuyện</option>
+      <option value="Ngọc Huyền">⭐ Ngọc Huyền — Nữ · Bắc · Giọng đọc tự nhiên</option>
+      <option value="Quang Sơn">⭐ Quang Sơn — Nam · Trung · Phong cách tự nhiên</option>
+      <option value="Ngọc Trân">⭐ Ngọc Trân — Nữ · Trung · Phong cách tự nhiên</option>
+      <option value="Minh Đức">Minh Đức — Nam · Bắc · Phong cách tin tức</option>
+      <option value="Phạm Tuyên">Phạm Tuyên — Nam · Bắc · Phong cách tự nhiên</option>
+      <option value="Thái Sơn">Thái Sơn — Nam · Nam · Phong cách kể chuyện</option>
+      <option value="Xuân Vĩnh">Xuân Vĩnh — Nam · Bắc · Phong cách tự nhiên</option>
+      <option value="Thanh Bình">Thanh Bình — Nam · Bắc · Phong cách kể chuyện</option>
+      <option value="Ngọc Linh">Ngọc Linh — Nữ · Bắc · Phong cách kể chuyện</option>
+      <option value="Đoan Trang">Đoan Trang — Nữ · Bắc · Phong cách tự nhiên</option>
+      <option value="Thục Đoan">Thục Đoan — Nữ · Nam · Phong cách kể chuyện</option>
+      <option value="Minh Triết">Minh Triết — Nam · Nam · Phong cách tin tức</option>
+      <option value="Mỹ Duyên">Mỹ Duyên — Nữ · Nam · Phong cách đọc truyện</option>
+      <option value="Quỳnh Anh">Quỳnh Anh — Nữ · Bắc · Phong cách đọc truyện</option>
+      <option value="Đức Trí">Đức Trí — Nam · Nam · Phong cách đọc truyện</option>
+      <option value="Kim Thanh">Kim Thanh — Nữ · Nam · Phong cách đọc truyện</option>
+      <option value="Adam">Adam — Nam · Nam · Giọng đọc tự nhiên</option>
+      <option value="Quốc Tuấn">Quốc Tuấn — Nam · Bắc · Phong cách tự nhiên</option>
+  </select>
+  <p>Áp dụng ngay cho các câu sắp đọc, không cần mở lại phim. ⭐ là giọng được VieNeu-TTS đề cử.
+     Giọng không có trong model đang dùng (vd. v3nano) sẽ bị bỏ qua và giữ giọng cũ.</p>
+<script>
+  // IINA auto-binds only <input data-pref-key>; a <select> uses iina.preferences directly.
+  (function bind(tries) {
+    var prefs = window.iina && window.iina.preferences;
+    if (!prefs) { if (tries < 50) setTimeout(function () { bind(tries + 1); }, 100); return; }
+    var sel = document.getElementById("voice");
+    prefs.get("voice", function (v) {
+      v = typeof v === "string" ? v : "";
+      if (v && !Array.prototype.some.call(sel.options, function (o) { return o.value === v; })) {
+        var o = document.createElement("option"); o.value = v; o.textContent = v; sel.appendChild(o);
+      }
+      sel.value = v;
+    });
+    sel.addEventListener("change", function () { prefs.set("voice", sel.value); });
+  })(0);
+</script>
+</body>
+</html>

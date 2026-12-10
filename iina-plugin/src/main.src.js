@@ -123,6 +123,7 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
         subDelay: mpv.getNumber("sub-delay"),
         subFile: findExternalSubFile(mpv.getNative("track-list")),
         enabled: enabled,
+        voice: safe(function () { return preferences.get("voice"); }),
       });
     } catch (e) { return; }
     if (!isNum(payload.position) || !isNum(payload.speed) || typeof payload.paused !== "boolean") return;
