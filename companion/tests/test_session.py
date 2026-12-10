@@ -327,3 +327,95 @@ def test_stale_worker_osd_not_leaked_into_new_session(make_session):
     _, osd = s.on_state(state(0.0), None, True, now=0.0)
     assert osd == [OSD_SEARCHING]
     assert s.generator is None
+
+
+def test_speed_units_are_media_seconds(make_session):
+    s, out = make_session()
+    out.latency_s = lambda: 0.1  # real seconds
+    s.start(VIDEO_URL, None)
+    s.on_state(state(5.0, speed=2.0), None, True, now=0.0)
+    calls = []
+    real_tick = s._planner.tick
+
+    def spy(t, sub_delay, voice_free_at, ready):
+        calls.append((t, voice_free_at, ready(0)))
+        return real_tick(t, sub_delay, voice_free_at, ready)
+
+    s._planner.tick = spy
+    out.busy = 1.0  # 1 real second of voice left at 2x = 2 media seconds
+    s.tick(1.0)  # media 7.0
+    t, voice_free_at, d = calls[-1]
+    assert t == pytest.approx(7.0 + 0.1 * 2.0)
+    assert voice_free_at == pytest.approx(t + 2.0)
+    assert d == pytest.approx(1.0)  # 1 s clip at 1x = 1 media second (played stretched)
+
+
+def test_generator_window_follows_sub_delay(tmp_path):
+    from voiceover.cache import AudioCache
+    from voiceover.generator import Generator
+    import time as _time
+
+    srt = "1\n00:01:36,000 --> 00:01:38,000\nCâu chín sáu\n".encode()
+
+    class Engine:
+        name = "fake-synth"
+
+        def synthesize(self, text):
+            return clip(0.5)
+
+    now = {"t": 0.0}
+    s = Session(Config(cache_dir=tmp_path), FakeOutput(), http_client(sub_bytes=srt), engine=Engine(),
+                cache=AudioCache(tmp_path), now=lambda: now["t"], spawn=lambda fn: fn(),
+                generator_factory=Generator)
+    try:
+        s.start(VIDEO_URL, None)
+        s.on_state(state(0.0, sub_delay=5.0), None, True, now=0.0)
+        now["t"] = 1.0
+        s.on_state(state(100.0, sub_delay=5.0), None, True, now=1.0)  # seek; cue eff 101
+        s.drain()
+        deadline = _time.monotonic() + 2.0
+        while s.generator.get(0) is None and _time.monotonic() < deadline:
+            _time.sleep(0.005)
+        assert s.generator.get(0) is not None
+    finally:
+        s.close()
+
+
+def test_preselected_sub_file_is_baseline_not_switched(make_session, tmp_path):
+    s, out = make_session()
+    x = tmp_path / "English.srt"
+    x.write_bytes(b"1\n00:00:05,000 --> 00:00:06,000\nHello\n")
+    y = tmp_path / "Viet.srt"
+    y.write_bytes(b"1\n00:00:05,000 --> 00:00:06,000\nXin chao\n")
+    s.start(VIDEO_URL, None)
+    _, osd = s.on_state(state(0.0), str(x), True, now=0.0)
+    assert osd == [OSD_SEARCHING, "Đã tải phụ đề: Movie.2019.srt"]
+    s.drain()
+    auto = s.generator
+    assert [c.text for c in auto.cues] == ["Xin chào", "Tạm biệt", "Câu sau khi tua"]
+    _, osd = s.on_state(state(0.5), str(x), True, now=0.5)
+    assert osd == [] and s.generator is auto
+    _, osd = s.on_state(state(1.0), str(y), True, now=1.0)
+    assert osd == ["Đang dùng phụ đề: Viet.srt"]
+    s.drain()
+    assert [c.text for c in s.generator.cues] == ["Xin chao"]
+
+
+def test_http_sub_file_fetched_with_shared_client(make_session):
+    manual_url = "https://subs.example.test/dl/Phim.Viet.srt"
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        if str(request.url) == manual_url:
+            return httpx.Response(200, content=b"1\n00:00:05,000 --> 00:00:06,000\nTai tu mang\n")
+        return httpx.Response(404)
+
+    s, out = make_session(client=httpx.Client(transport=httpx.MockTransport(handler)))
+    s.start(VIDEO_URL, None)
+    s.on_state(state(0.0), None, True, now=0.0)
+    _, osd = s.on_state(state(0.5), manual_url, True, now=0.5)
+    assert manual_url in seen
+    assert osd == ["Đang dùng phụ đề: Phim.Viet.srt"]
+    s.drain()
+    assert [c.text for c in s.generator.cues] == ["Tai tu mang"]

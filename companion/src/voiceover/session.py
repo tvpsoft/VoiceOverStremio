@@ -9,8 +9,9 @@ import queue
 import threading
 import time
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -38,6 +39,7 @@ OSD_DISABLED = "Thuyết minh: tắt"
 TICK_S = 0.02
 HEARTBEAT_TIMEOUT_S = 3.0
 SPEAKING_LEAD_S = 0.3
+_UNSET: Any = object()  # no /state seen yet in this film
 
 
 def _sha(data: bytes) -> str:
@@ -90,7 +92,9 @@ class Session:
         self._sha = ""
         self._planner: Planner | None = None
         self._generator: Any = None
-        self._sub_path: str | None = None  # manual file in use (or last attempted)
+        # sub_file from the first /state is a baseline (preselected/sidecar): only a later
+        # change means the user picked a subtitle for us.
+        self._sub_seen: Any = _UNSET
         self._manual = False
         self._enabled: bool | None = None
         self._last_state_at: float | None = None
@@ -105,6 +109,10 @@ class Session:
     @property
     def generator(self) -> Any:
         return self._generator
+
+    @property
+    def duck_ratio(self) -> float:
+        return self._cfg.duck_ratio
 
     # -- lifecycle -------------------------------------------------------
     def set_engine(self, engine: TTSEngine) -> None:
@@ -233,25 +241,37 @@ class Session:
 
     def _load_manual(self, path: str) -> None:
         with self._lock:
-            self._sub_path = path  # remember even on failure: don't retry every /state
             epoch = self._epoch
+        if path.startswith(("http://", "https://")):
+            self._spawn(lambda: self._load_manual_now(epoch, path))  # network: off the HTTP thread
+        else:
+            self._load_manual_now(epoch, path)
+
+    def _load_manual_now(self, epoch: int, path: str) -> None:
+        remote = path.startswith(("http://", "https://"))
+        name = (PurePosixPath(urlparse(path).path).name or path) if remote else Path(path).name
         try:
-            data = Path(path).read_bytes()
-            cues = clean_cues(parse_subtitles(data, path))
+            if remote:
+                r = self._client.get(path)
+                r.raise_for_status()
+                data = r.content
+            else:
+                data = Path(path).read_bytes()
+            cues = clean_cues(parse_subtitles(data, name))
         except Exception as e:  # noqa: BLE001
             log.warning("cannot use subtitle file %s: %s", path, e)
             return
         if not cues:
             log.warning("subtitle file %s has no readable cues", path)
             return
-        self._install(cues, _sha(data), epoch=epoch, manual=True, osd=OSD_USING.format(Path(path).name))
+        self._install(cues, _sha(data), epoch=epoch, manual=True, osd=OSD_USING.format(name))
 
     def _new_generator(self) -> Any:
         if self._engine is None:
             return None
         gen = self._gen_factory(self._cues, self._sha, self._engine, self._cache, self._cfg)
         st = self._clock.state
-        gen.set_position(self._clock.media_time(self._now()) if st is not None else 0.0)
+        gen.set_position(self._clock.media_time(self._now()) - st.sub_delay if st is not None else 0.0)
         return gen
 
     def _install(self, cues: list[Cue], sha: str, *, epoch: int, manual: bool, osd: str) -> bool:
@@ -279,7 +299,10 @@ class Session:
         self, st: PlaybackState, sub_file: str | None, enabled: bool, now: float | None = None
     ) -> tuple[bool, list[str]]:
         now = self._now() if now is None else now
-        if sub_file and sub_file != self._sub_path:
+        with self._lock:
+            changed = self._sub_seen is not _UNSET and sub_file != self._sub_seen
+            self._sub_seen = sub_file
+        if changed and sub_file:
             self._load_manual(sub_file)
         with self._lock:
             prev = self._clock.state
@@ -305,7 +328,7 @@ class Session:
             if is_seek or not enabled or (st.paused and not (prev is not None and prev.paused)):
                 self._output.flush()
             if self._generator is not None:
-                self._generator.set_position(media)
+                self._generator.set_position(media - st.sub_delay)
 
             speaking = enabled and not st.paused and self._speaking(now)
             osd, self._osd = self._osd, []
@@ -316,12 +339,14 @@ class Session:
         return self._output.device_name(), offset
 
     # -- playback --------------------------------------------------------
-    def _ready(self, speed: float) -> Callable[[int], float | None]:
+    # Planner times are media seconds: real seconds (latency, busy) scale by speed; a clip's
+    # 1x duration equals the media time it spans (output.play stretches it by speed).
+    def _ready(self) -> Callable[[int], float | None]:
         gen = self._generator
 
         def ready(i: int) -> float | None:
             c = gen.get(i) if gen is not None else None
-            return c.duration / speed if c is not None else None
+            return c.duration if c is not None else None
 
         return ready
 
@@ -331,12 +356,12 @@ class Session:
         st = self._clock.state
         if self._planner is None or st is None:
             return False
-        t = self._clock.media_time(now) + self._output.latency_s()
+        t = self._clock.media_time(now) + self._output.latency_s() * st.speed
         due = self._planner.next_due(t, st.sub_delay)
         if due is None or due - t >= SPEAKING_LEAD_S:
             return False
         i = bisect.bisect_left(self._starts, due - st.sub_delay - 1e-9)
-        return i < len(self._cues) and self._ready(st.speed)(self._cues[i].index) is not None
+        return i < len(self._cues) and self._ready()(self._cues[i].index) is not None
 
     def tick(self, now: float | None = None) -> None:
         now = self._now() if now is None else now
@@ -351,9 +376,9 @@ class Session:
                 return
             if not self._enabled or st.paused or self._planner is None:
                 return
-            t = self._clock.media_time(now) + self._output.latency_s()
-            voice_free_at = t + self._output.busy_remaining()
-            for d in self._planner.tick(t, st.sub_delay, voice_free_at, self._ready(st.speed)):
+            t = self._clock.media_time(now) + self._output.latency_s() * st.speed
+            voice_free_at = t + self._output.busy_remaining() * st.speed
+            for d in self._planner.tick(t, st.sub_delay, voice_free_at, self._ready()):
                 if d.action != "play":
                     log.debug("skip cue %d at t=%.2f", d.cue_index, t)
                     continue
