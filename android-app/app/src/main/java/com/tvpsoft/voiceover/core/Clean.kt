@@ -11,7 +11,8 @@ private val CREDIT = Regex(
         """|(?:sub(?:bed)? by|translated by)\b)""",
     RegexOption.IGNORE_CASE,
 )
-private val SPEAKER = Regex("""(?U)^([^\W\d_]+(?: [^\W\d_]+){0,2})\s*:\s*(\S.*)$""")
+// Letters only (Python's [^\W\d_]); spelled with \p{L}\p{M} because Android's ICU regex has no (?U).
+private val SPEAKER = Regex("""^([\p{L}\p{M}]+(?: [\p{L}\p{M}]+){0,2})\s*:\s*(\S.*)$""")
 private const val MUSIC = "♪♫♬"
 
 /** Python's str.isupper(): has a cased letter and no lowercase one. */

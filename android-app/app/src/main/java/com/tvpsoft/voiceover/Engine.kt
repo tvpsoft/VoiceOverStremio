@@ -1,0 +1,161 @@
+package com.tvpsoft.voiceover
+
+import com.tvpsoft.voiceover.core.Cue
+import com.tvpsoft.voiceover.core.PlaybackSnapshot
+import com.tvpsoft.voiceover.core.Planner
+import com.tvpsoft.voiceover.core.positionAt
+import com.tvpsoft.voiceover.core.slotFor
+import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Follows the player and speaks each subtitle cue at its time. All calls happen on one thread
+ * (the scope's dispatcher); identify and subtitles do their own I/O off it.
+ */
+class Engine(
+    private val scope: CoroutineScope,
+    private val identify: suspend (title: String, subtitle: String?) -> Ident?,
+    private val subtitles: suspend (Ident) -> List<Cue>?,
+    private val voice: Voice,
+    private val notify: (String) -> Unit,
+    private val now: () -> Long,
+    private val maxLagS: Double = 2.0,
+    private val ahead: Int = 3,
+) {
+    data class Ident(val stremioId: String, val kind: String, val filename: String?, val title: String)
+
+    interface Voice {
+        /** Prepares the cue to fit `slot` seconds; returns its length in seconds, or null. */
+        suspend fun prepare(cue: Cue, slot: Double): Double?
+        fun play(cueIndex: Int)
+        fun stopAll()
+        fun discard(cueIndex: Int) {}
+    }
+
+    private var key: Pair<String, String?>? = null
+    private val failed = HashSet<Pair<String, String?>>()
+    private var snap: PlaybackSnapshot? = null
+    private var cues: List<Cue> = emptyList()
+    private var planner: Planner? = null
+    private val ready = HashMap<Int, Double>()
+    private val unready = HashSet<Int>()
+    private var voiceFreeAt = 0.0
+    private var generation = 0
+    private var loadJob: Job? = null
+    private var prepJob: Job? = null
+    private var loop: Job? = null
+
+    /** Muted by the user from the notification: the film plays on, nothing is spoken. */
+    var muted = false
+        set(value) { field = value; if (value) voice.stopAll() }
+
+    fun onPlayback(title: String, subtitle: String?, s: PlaybackSnapshot) {
+        val k = title to subtitle?.takeIf { it.isNotBlank() }
+        if (k != key) { switchTo(k, s); return }
+        val prev = snap
+        snap = s
+        if (!s.playing) { voice.stopAll(); voiceFreeAt = 0.0; return }
+        if (planner == null) return
+        val t = now()
+        val actual = s.positionAt(t)
+        if (prev == null || !prev.playing) { resetTo(actual); return }
+        if (abs(actual - prev.positionAt(t)) > SEEK_S) { voice.stopAll(); resetTo(actual) }
+    }
+
+    fun stop() {
+        loadJob?.cancel(); prepJob?.cancel(); loop?.cancel()
+        loop = null
+        voice.stopAll()
+        key = null; snap = null; planner = null; cues = emptyList()
+        clearPrepared()
+    }
+
+    private fun switchTo(k: Pair<String, String?>, s: PlaybackSnapshot) {
+        loadJob?.cancel()
+        voice.stopAll()
+        key = k; snap = s; planner = null; cues = emptyList()
+        clearPrepared()
+        if (k in failed) return
+        loadJob = scope.launch {
+            // A lookup that throws must never take the app down: treat it as "not found".
+            val id = try { identify(k.first, k.second) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            val found = try { id?.let { subtitles(it) } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            if (key != k) return@launch
+            if (id == null || found.isNullOrEmpty()) {
+                failed.add(k)
+                notify("Không tìm thấy phụ đề tiếng Việt cho ${k.first}")
+                return@launch
+            }
+            cues = found
+            planner = Planner(found, maxLagS)
+            notify("Đang thuyết minh: ${id.title}")
+            snap?.let { resetTo(it.positionAt(now())) }
+            ensureLoop()
+        }
+    }
+
+    private fun clearPrepared() {
+        generation++
+        prepJob?.cancel()
+        ready.keys.forEach(voice::discard)
+        ready.clear(); unready.clear()
+        voiceFreeAt = 0.0
+    }
+
+    private fun resetTo(t: Double) {
+        clearPrepared()
+        planner?.reset(t)
+    }
+
+    private fun ensureLoop() {
+        if (loop?.isActive == true) return
+        loop = scope.launch {
+            while (isActive) {
+                delay(TICK_MS)
+                step()
+            }
+        }
+    }
+
+    private fun step() {
+        val s = snap ?: return
+        val p = planner ?: return
+        if (!s.playing || muted) return
+        val t = s.positionAt(now())
+        prepareAhead(p)
+        for (d in p.tick(t, voiceFreeAt) { ready[it] }) {
+            val len = ready.remove(d.cueIndex)
+            if (d.play && len != null) {
+                voice.play(d.cueIndex)
+                voiceFreeAt = t + len
+            } else if (len != null) {
+                voice.discard(d.cueIndex)
+            }
+        }
+    }
+
+    private fun prepareAhead(p: Planner) {
+        if (prepJob?.isActive == true) return
+        val todo = p.upcoming(ahead).filter { it.index !in ready && it.index !in unready }
+        if (todo.isEmpty()) return
+        val gen = generation
+        val all = cues
+        prepJob = scope.launch {
+            for (c in todo) {
+                val len = voice.prepare(c, slotFor(all, c.index))
+                if (gen != generation) { if (len != null) voice.discard(c.index); return@launch }
+                if (len != null) ready[c.index] = len else unready.add(c.index)
+            }
+        }
+    }
+
+    companion object {
+        const val TICK_MS = 100L
+        const val SEEK_S = 1.5
+    }
+}

@@ -3,4 +3,8 @@
     <string name="app_name">VoiceOver Stremio</string>
     <string name="try_voice">Thử giọng</string>
     <string name="sample_sentence">Xin chào, đây là giọng thuyết minh.</string>
+    <string name="channel_name">Thuyết minh</string>
+    <string name="pause">Tạm dừng</string>
+    <string name="resume">Tiếp tục</string>
+    <string name="waiting">Đang chờ Stremio phát phim</string>
 </resources>
