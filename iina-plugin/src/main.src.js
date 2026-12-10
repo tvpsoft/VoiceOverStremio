@@ -1,0 +1,131 @@
+// IINA entry. Concatenated after lib.js by scripts/build-plugin.sh, so
+// createDucker / findExternalSubFile / buildStatePayload / createReporter are globals.
+const { core, mpv, event, http, utils, menu, console, preferences } = iina;
+
+(function () {
+  var PORT = 47811;
+  var TICK_MS = 250;
+  var enabled = true;
+  var timer = null;
+  var inFlight = false;
+  var sessionOk = false;
+  var loadGen = 0;
+
+  function safe(fn) {
+    try { return fn(); } catch (e) { try { console.log("voiceover: " + e); } catch (_) {} }
+  }
+
+  function base() {
+    var p = safe(function () { return preferences.get("port"); }) || PORT;
+    return "http://127.0.0.1:" + p;
+  }
+
+  var ducker = createDucker({
+    getVolume: function () { return mpv.getNumber("volume"); },
+    setVolume: function (v) { mpv.set("volume", v); },
+    schedule: function (fn, ms) { return setTimeout(fn, ms); },
+  });
+  var reporter = createReporter({ osd: function (m) { safe(function () { core.osd(m); }); } });
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function healthy() {
+    return http.get(base() + "/health").then(function (r) { return r.statusCode === 200; }, function () { return false; });
+  }
+
+  function postSession() {
+    var s = core.status;
+    return http.post(base() + "/session", { data: { url: s.url, title: s.title } })
+      .then(function (r) { return r.statusCode === 200; }, function () { return false; });
+  }
+
+  async function ensureCompanion(myGen) {
+    if (await healthy()) return true;
+    safe(function () {
+      var path = utils.resolvePath(preferences.get("companionPath"));
+      utils.exec(path, ["serve"]).catch(function (e) { console.log("voiceover: exec failed " + e); }); // not awaited
+    });
+    for (var i = 0; i < 20; i++) {
+      await sleep(500);
+      if (myGen !== loadGen) return false;
+      if (await healthy()) return true;
+    }
+    return false;
+  }
+
+  async function startSession() {
+    var myGen = ++loadGen;
+    sessionOk = false;
+    var up = await ensureCompanion(myGen);
+    if (myGen !== loadGen) return;
+    if (up && (await postSession())) { sessionOk = true; reporter.ok(); }
+    else reporter.fail();
+  }
+
+  function tick() {
+    if (inFlight) return;
+    var payload;
+    try {
+      var s = core.status;
+      payload = buildStatePayload({
+        position: s.position,
+        paused: s.paused,
+        speed: s.speed,
+        subDelay: mpv.getNumber("sub-delay"),
+        subFile: findExternalSubFile(mpv.getNative("track-list")),
+        enabled: enabled,
+      });
+    } catch (e) { return; }
+    inFlight = true;
+    var gen = loadGen;
+    http.post(base() + "/state", { data: payload }).then(function (r) {
+      if (r.statusCode !== 200) throw new Error("status " + r.statusCode);
+      var d = r.data || {};
+      reporter.ok();
+      safe(function () { ducker.update(!!d.speaking); });
+      var osd = d.osd || [];
+      for (var i = 0; i < osd.length; i++) (function (m) { safe(function () { core.osd(m); }); })(osd[i]);
+      if (!sessionOk && gen === loadGen) {
+        sessionOk = true; // re-POST /session once after a failed start
+        postSession().then(function (ok) { if (!ok) sessionOk = false; });
+      }
+    }).catch(function () {
+      safe(function () { ducker.restore(); });
+      reporter.fail();
+    }).then(function () { inFlight = false; });
+  }
+
+  function stopAll() {
+    safe(function () { ducker.restore(); });
+    safe(function () { if (timer !== null) { clearInterval(timer); timer = null; } });
+    loadGen++;
+    safe(function () { http.post(base() + "/stop", { data: {} }).catch(function () {}); });
+  }
+
+  safe(function () {
+    event.on("iina.file-loaded", function () {
+      safe(function () {
+        if (timer === null) timer = setInterval(function () { safe(tick); }, TICK_MS);
+        startSession().catch(function () { reporter.fail(); });
+      });
+    });
+    event.on("mpv.volume.changed", function () {
+      safe(function () { ducker.onUserVolume(mpv.getNumber("volume")); });
+    });
+    event.on("mpv.end-file", stopAll);
+    event.on("iina.window-will-close", stopAll);
+
+    function nudge(delta) {
+      safe(function () {
+        http.post(base() + "/offset", { data: { delta_ms: delta } }).then(function (r) {
+          if (r.statusCode !== 200) throw new Error("status " + r.statusCode);
+          var d = r.data || {};
+          core.osd("Độ lệch " + d.device + ": " + d.offset_ms + " ms");
+        }).catch(function () { reporter.fail(); });
+      });
+    }
+    menu.addItem(menu.item("Bật/tắt thuyết minh", function () { enabled = !enabled; }, { keyBinding: "Ctrl+Alt+v" }));
+    menu.addItem(menu.item("Giọng đọc sớm hơn 50 ms", function () { nudge(-50); }, { keyBinding: "Ctrl+Alt+[" }));
+    menu.addItem(menu.item("Giọng đọc muộn hơn 50 ms", function () { nudge(50); }, { keyBinding: "Ctrl+Alt+]" }));
+  });
+})();
