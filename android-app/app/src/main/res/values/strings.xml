@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VoiceOver Stremio</string>
+    <string name="try_voice">Thử giọng</string>
+    <string name="sample_sentence">Xin chào, đây là giọng thuyết minh.</string>
+</resources>
