@@ -79,3 +79,13 @@ test("displayTrack asks the player for the same subtitle", () => {
   assert.strictEqual(JSON.stringify(lib.displayTrack({ lang: "vi", kind: "asr", tlang: "" })),
     JSON.stringify({ languageCode: "vi", kind: "asr" }));
 });
+
+test("betterCapture keeps a URL with the player's token over one without", () => {
+  const plain = "https://www.youtube.com/api/timedtext?v=a&lang=en";
+  const tok = "https://www.youtube.com/api/timedtext?v=a&lang=en&pot=XYZ";
+  assert.strictEqual(lib.betterCapture(undefined, plain), plain);
+  assert.strictEqual(lib.betterCapture(plain, tok), tok);
+  assert.strictEqual(lib.betterCapture(tok, plain), tok);
+  const tok2 = tok.replace("XYZ", "NEW");
+  assert.strictEqual(lib.betterCapture(tok, tok2), tok2); // newest token wins
+});

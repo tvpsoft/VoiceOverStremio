@@ -47,6 +47,17 @@
     try { return new URL(url, "https://www.youtube.com").searchParams.get("v") || ""; } catch (e) { return ""; }
   }
 
+  function hasToken(url) {
+    try { return !!new URL(url, "https://www.youtube.com").searchParams.get("pot"); } catch (e) { return false; }
+  }
+
+  // Which captured timedtext URL to keep: one carrying the player's token (pot) beats one
+  // without, which YouTube answers with an empty body.
+  function betterCapture(old, url) {
+    if (!old) return url;
+    return hasToken(url) || !hasToken(old) ? url : old;
+  }
+
   var DEFAULT_MS = 2000;
 
   // YouTube json3 -> [{start, end, text}] in seconds, sorted, without overlaps.
@@ -84,7 +95,7 @@
   }
 
   var api = {
-    pickTrack: pickTrack, timedtextUrl: timedtextUrl, videoIdOf: videoIdOf,
+    pickTrack: pickTrack, betterCapture: betterCapture, timedtextUrl: timedtextUrl, videoIdOf: videoIdOf,
     json3ToCues: json3ToCues, sourceLabel: sourceLabel, displayTrack: displayTrack,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

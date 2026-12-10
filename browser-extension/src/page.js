@@ -17,7 +17,7 @@
       var s = String(url);
       if (s.indexOf("/api/timedtext") === -1) return;
       var v = lib.videoIdOf(s);
-      if (v) captured[v] = new URL(s, location.href).toString();
+      if (v) captured[v] = lib.betterCapture(captured[v], new URL(s, location.href).toString());
     } catch (e) { /* ignore */ }
   }
 
@@ -57,15 +57,21 @@
   var showCaptions = true; // set by content.js from the extension's settings
   var loading = ""; // video id being loaded
   var done = ""; // video id already handed over
+  var failed = {}; // video id -> {at, n}: retried later instead of given up on
+  var ATTEMPTS = 3;
 
   async function load(videoId) {
     if (!videoId || loading === videoId || done === videoId) return;
     loading = videoId;
+    var t0 = Date.now();
+    function step(what) { console.info("[VoiceOver] %s +%dms %s", videoId, Date.now() - t0, what); }
+    step("load");
     try {
       var p = await waitFor(function () {
         var q = player();
         return q && q.getPlayerResponse && !isAd(q) && q.getVideoData && q.getVideoData().video_id === videoId ? q : null;
       }, 120000, 500);
+      step(p ? "player ready" : "player not ready");
       if (!p || currentId() !== videoId) return;
       var pr = p.getPlayerResponse() || {};
       var title = (pr.videoDetails && pr.videoDetails.title) || document.title.replace(/ - YouTube$/, "");
@@ -76,25 +82,45 @@
         done = videoId;
         return;
       }
+      step("track " + JSON.stringify(c) + " captured-already=" + !!captured[videoId]);
       var before = p.getOption && p.getOption("captions", "track");
       var wasOn = !!(before && before.languageCode);
       // Asking the player for the subtitle makes it request it with its token, which we reuse.
       if (p.loadModule) p.loadModule("captions");
-      p.setOption("captions", "track", lib.displayTrack(c));
-      var url = await waitFor(function () { return captured[videoId]; }, 15000, 200);
-      if (!url) {
-        send({ type: "subs", videoId: videoId, title: title, url: location.href, cues: [], error: "blocked" });
-        done = videoId;
+      var cues = [], error = "blocked";
+      for (var attempt = 0; attempt < ATTEMPTS && !cues.length; attempt++) {
+        if (attempt > 0) {
+          // The URL we had gave nothing (e.g. no token yet): make the player fetch again.
+          delete captured[videoId];
+          p.setOption("captions", "track", {});
+          await sleep(300);
+        }
+        p.setOption("captions", "track", lib.displayTrack(c));
+        var url = await waitFor(function () { return captured[videoId]; }, 10000, 200);
+        step(url ? "url captured" + (url.indexOf("pot=") === -1 ? " (no token)" : "") : "no timedtext request seen");
+        if (!url) continue;
+        var r = await origFetch(lib.timedtextUrl(url, c), { credentials: "include" });
+        var body = r.ok ? await r.text() : "";
+        cues = body ? lib.json3ToCues(JSON.parse(body)) : [];
+        error = "empty";
+        step("fetch " + r.status + " bytes=" + body.length + " cues=" + cues.length);
+        if (currentId() !== videoId) return;
+      }
+      if (!cues.length) {
+        var f = failed[videoId] || { n: 0 };
+        failed[videoId] = { at: Date.now(), n: f.n + 1 };
+        if (f.n + 1 >= ATTEMPTS) {
+          done = videoId; // tell the user only once we really give up
+          send({ type: "subs", videoId: videoId, title: title, url: location.href, cues: [], error: error });
+        }
         return;
       }
-      var r = await origFetch(lib.timedtextUrl(url, c), { credentials: "include" });
-      var body = r.ok ? await r.text() : "";
-      var cues = body ? lib.json3ToCues(JSON.parse(body)) : [];
       if (!showCaptions && !wasOn) p.setOption("captions", "track", {});
       if (currentId() !== videoId) return;
       done = videoId;
+      delete failed[videoId];
       send({ type: "subs", videoId: videoId, title: title, url: location.href, cues: cues,
-             label: lib.sourceLabel(c), error: cues.length ? "" : "empty" });
+             label: lib.sourceLabel(c), error: "" });
     } catch (e) {
       send({ type: "subs", videoId: videoId, title: "", url: location.href, cues: [], error: String(e) });
     } finally {
@@ -110,6 +136,8 @@
 
   function check() {
     var id = currentId();
+    var f = failed[id];
+    if (f && Date.now() - f.at < 20000) return; // retry a failed video after a pause
     if (id !== done && id !== loading) {
       if (!id) done = "";
       if (id) load(id);

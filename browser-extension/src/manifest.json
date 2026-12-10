@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "VoiceOver Stremio for YouTube",
   "short_name": "VoiceOver",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "Thuyết minh tiếng Việt cho video YouTube: đọc phụ đề bằng giọng VieNeu-TTS chạy trên máy Mac của bạn.",
   "icons": {
     "16": "icons/icon-16.png",
