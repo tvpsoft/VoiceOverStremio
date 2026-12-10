@@ -95,6 +95,8 @@ open ~/VoiceOverStremio/build/VoiceOver.iinaplugin-*.iinaplgz
 
 You do not need Terminal any more. Press Play in Stremio as usual; the plugin starts the voice program by itself.
 
+The **VoiceOver Stremio** waveform icon sits in the menu bar (top right of the screen). Click it to see the status, turn the voice-over on or off, change the voice or quit. Tick **Mở cùng máy Mac** ("Open at login") in that menu so it starts whenever you log in.
+
 | Keys | Action |
 |---|---|
 | `Ctrl + Option + V` | Voice-over on/off |
@@ -115,13 +117,7 @@ With Bluetooth headphones (AirPods, Galaxy Buds…) the voice is usually late co
 | Subtitles but no voice | Wait a little longer (the first run downloads the voice). Check the Mac's volume and which speaker or headphone is selected. |
 | Voice out of step with the text | Adjust with `Ctrl + Option + [` or `]`. |
 
-Still stuck? In Terminal run the command below, open the film again and watch the text it prints:
-
-```bash
-~/.local/bin/voiceover-companion serve -v
-```
-
-Press `Ctrl + C` to stop it. You can [open an issue](https://github.com/tvpsoft/VoiceOverStremio/issues/new/choose) and paste that text (remove anything you do not want public).
+Still stuck? Click the menu bar icon → **Mở nhật ký** ("Open log"), open the film again and watch the text. You can [open an issue](https://github.com/tvpsoft/VoiceOverStremio/issues/new/choose) and paste that text (remove anything you do not want public).
 
 ## Updating
 
@@ -136,10 +132,12 @@ Then quit IINA (`Cmd + Q`) and open it again.
 
 ## Uninstalling
 
-1. IINA → Settings… → Plugins → select **VoiceOver Stremio** → **Uninstall**.
-2. Run:
+1. Click the menu bar icon → **Thoát** ("Quit").
+2. IINA → Settings… → Plugins → select **VoiceOver Stremio** → **Uninstall**.
+3. Run:
 
 ```bash
 uv tool uninstall voiceover
-rm -rf ~/VoiceOverStremio ~/Library/Caches/VoiceOverStremio ~/.config/voiceover-stremio
+rm -rf ~/VoiceOverStremio ~/Library/Caches/VoiceOverStremio ~/.config/voiceover-stremio ~/Library/Logs/VoiceOverStremio
+rm -rf "/Applications/VoiceOver Stremio.app" ~/Library/LaunchAgents/com.tvpsoft.voiceover-stremio.plist
 ```

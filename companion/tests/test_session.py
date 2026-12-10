@@ -487,12 +487,34 @@ def test_same_or_unknown_voice_changes_nothing(make_session):
     assert s.generator is gen and s.engine_name == "fake-Hải Đăng"
 
 
-def test_empty_voice_returns_to_config_default(make_session):
+def test_empty_voice_changes_nothing(make_session):
     s, _ = make_session(engine=VoicedEngine())
     s.set_voice("Trúc Ly")
     assert s.engine_name == "fake-Trúc Ly"
     s.set_voice("")
-    assert s.engine_name == f"fake-{Config().voice}"
+    assert s.engine_name == "fake-Trúc Ly" and s.voice == "Trúc Ly"
+
+
+def test_voice_choice_is_saved(make_session):
+    saved = []
+    s, _ = make_session(engine=VoicedEngine(), save_voice=saved.append)
+    s.set_voice("Mai Anh")
+    s.set_voice("Không Có")
+    assert saved == ["Mai Anh"]
+
+
+def test_status_and_enabled_push(make_session):
+    s, _ = make_session(engine=VoicedEngine())
+    assert s.status()["playing"] is False and s.status()["film"] is None
+    s.start(VIDEO_URL, None)
+    s.on_state(state(0.0), None, True, now=0.0)
+    st = s.status()
+    assert st["film"] == "Movie.2019.1080p.WEB-DL-GRP" and st["playing"] and st["enabled"] is True
+    assert st["voice"] == "Hải Đăng" and st["has_subtitles"]
+    s.request_enabled(False)
+    assert s.status()["enabled"] is False
+    assert s.take_enabled_push() is False
+    assert s.take_enabled_push() is None
 
 
 def test_voice_requested_before_engine_loads_is_applied(make_session):

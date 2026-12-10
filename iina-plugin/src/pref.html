@@ -12,7 +12,6 @@
 <body>
   <label for="voice">Giọng đọc thuyết minh</label>
   <select id="voice">
-      <option value="">Mặc định (theo config.toml, thường là Hải Đăng)</option>
       <option value="Adam bựa">⭐ Adam bựa — Nam · Bắc · Phong cách tự nhiên</option>
       <option value="Trúc Ly">⭐ Trúc Ly — Nữ · Bắc · Phong cách tự nhiên</option>
       <option value="Thiện Minh">⭐ Thiện Minh — Nam · Bắc · Phong cách kể chuyện</option>
@@ -39,7 +38,8 @@
       <option value="Adam">Adam — Nam · Nam · Giọng đọc tự nhiên</option>
       <option value="Quốc Tuấn">Quốc Tuấn — Nam · Bắc · Phong cách tự nhiên</option>
   </select>
-  <p>Áp dụng ngay cho các câu sắp đọc, không cần mở lại phim. ⭐ là giọng được VieNeu-TTS đề cử.
+  <p>Áp dụng ngay cho các câu sắp đọc, không cần mở lại phim, và được lưu làm giọng mặc định.
+     Dùng chung với menu "Giọng đọc" của biểu tượng VoiceOver Stremio trên thanh menu. ⭐ là giọng được VieNeu-TTS đề cử.
      Giọng không có trong model đang dùng (vd. v3nano) sẽ bị bỏ qua và giữ giọng cũ.</p>
 <script>
   // IINA auto-binds only <input data-pref-key>; a <select> uses iina.preferences directly.
@@ -52,7 +52,7 @@
       if (v && !Array.prototype.some.call(sel.options, function (o) { return o.value === v; })) {
         var o = document.createElement("option"); o.value = v; o.textContent = v; sel.appendChild(o);
       }
-      sel.value = v;
+      sel.value = v || "Hải Đăng";
     });
     sel.addEventListener("change", function () { prefs.set("voice", sel.value); });
   })(0);

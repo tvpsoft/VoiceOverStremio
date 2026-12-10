@@ -71,7 +71,23 @@ The first time the companion starts, it downloads the VieNeu model (about 30 sec
 
 The timing offset is saved separately for each audio device, so speakers and Bluetooth headphones each keep their own. IINA's own subtitle-delay shortcuts move the text and the voice together.
 
-To run the companion yourself and see its log:
+### Menu bar app
+
+`scripts/install.sh` also creates **VoiceOver Stremio.app** (in `/Applications`) and starts it. It runs the companion in the background with an icon in the macOS menu bar, so no Terminal window is needed. The plugin opens it by itself when you play a film.
+
+```
+🎙 VoiceOver Stremio
+   ● Đang chạy · Hải Đăng · Galaxy Buds3     status · voice · audio device
+   Phim: Resident.Alien.S01E03…              film playing
+   ✓ Thuyết minh bật                         voice-over on/off
+   Giọng đọc ▸                               25 voices
+   ✓ Mở cùng máy Mac                         start at login
+   Mở nhật ký · Khởi động lại · Thoát        open log · restart · quit
+```
+
+The icon shows the state: hourglass while the voice model loads, waveform when ready (filled while speaking), crossed-out speaker when the voice-over is off, warning triangle on an error. The log is in `~/Library/Logs/VoiceOverStremio/companion.log`.
+
+To run the companion in a terminal instead (quit the app first):
 
 ```bash
 voiceover-companion serve -v
@@ -98,7 +114,7 @@ The settings file is optional: `~/.config/voiceover-stremio/config.toml`. Any ke
 ## Troubleshooting
 
 - **No subtitles found.** Load a Vietnamese subtitle in IINA yourself (Subtitles → Load / Online). The voice follows it.
-- **No voice.** Run `curl 127.0.0.1:47811/health`; it should return `{"ok": true, ...}`. `engine: loading` means the model is still loading. Otherwise run `voiceover-companion serve -v` and read the log.
+- **No voice.** Look at the menu bar icon: an hourglass means the model is still loading, a warning triangle means an error (menu → Mở nhật ký shows the log). Without the app, run `voiceover-companion serve -v` and read the log.
 - **Nothing happens at all.** Check that the plugin is enabled in IINA → Settings → Plugins.
 - **Voice early or late on Bluetooth.** Adjust it with `Ctrl+Alt+[` / `Ctrl+Alt+]`.
 - **Port already in use.** Change `port` in the config file and the plugin's `port` preference.

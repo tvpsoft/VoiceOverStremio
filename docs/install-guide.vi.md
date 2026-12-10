@@ -95,6 +95,8 @@ open ~/VoiceOverStremio/build/VoiceOver.iinaplugin-*.iinaplgz
 
 Bạn không cần mở Terminal nữa. Chỉ việc bấm Play trong Stremio như bình thường; plugin tự bật chương trình đọc.
 
+Trên thanh menu (góc trên bên phải màn hình) có biểu tượng sóng âm của **VoiceOver Stremio**. Bấm vào để xem trạng thái, bật/tắt thuyết minh, đổi giọng đọc hoặc thoát. Nên bật **Mở cùng máy Mac** trong menu đó để app tự chạy mỗi khi mở máy.
+
 | Phím | Tác dụng |
 |---|---|
 | `Ctrl + Option + V` | Bật/tắt thuyết minh |
@@ -115,13 +117,7 @@ Dùng tai nghe Bluetooth (AirPods, Galaxy Buds…) thì giọng đọc thường
 | Có phụ đề nhưng không có tiếng đọc | Chờ thêm (lần đầu phải tải giọng đọc). Kiểm tra âm lượng máy và loa/tai nghe đang chọn. |
 | Giọng đọc lệch so với chữ | Dùng `Ctrl + Option + [` hoặc `]` để chỉnh. |
 
-Vẫn không được? Mở Terminal, chạy lệnh dưới, mở lại phim và xem chữ hiện ra:
-
-```bash
-~/.local/bin/voiceover-companion serve -v
-```
-
-Bấm `Ctrl + C` để dừng. Bạn có thể [mở một issue](https://github.com/tvpsoft/VoiceOverStremio/issues/new/choose) và dán phần chữ đó vào (xoá những gì bạn không muốn công khai).
+Vẫn không được? Bấm biểu tượng trên thanh menu → **Mở nhật ký**, mở lại phim và xem chữ hiện ra. Bạn có thể [mở một issue](https://github.com/tvpsoft/VoiceOverStremio/issues/new/choose) và dán phần chữ đó vào (xoá những gì bạn không muốn công khai).
 
 ## Cập nhật lên bản mới
 
@@ -136,10 +132,12 @@ Sau đó thoát IINA (`Cmd + Q`) và mở lại.
 
 ## Gỡ cài đặt
 
-1. IINA → Settings… → Plugins → chọn **VoiceOver Stremio** → **Uninstall**.
-2. Chạy:
+1. Bấm biểu tượng trên thanh menu → **Thoát**.
+2. IINA → Settings… → Plugins → chọn **VoiceOver Stremio** → **Uninstall**.
+3. Chạy:
 
 ```bash
 uv tool uninstall voiceover
-rm -rf ~/VoiceOverStremio ~/Library/Caches/VoiceOverStremio ~/.config/voiceover-stremio
+rm -rf ~/VoiceOverStremio ~/Library/Caches/VoiceOverStremio ~/.config/voiceover-stremio ~/Library/Logs/VoiceOverStremio
+rm -rf "/Applications/VoiceOver Stremio.app" ~/Library/LaunchAgents/com.tvpsoft.voiceover-stremio.plist
 ```

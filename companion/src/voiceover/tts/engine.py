@@ -48,6 +48,11 @@ class VieNeuEngine:
         # One model and one lock shared by every voice: a slow-to-stop old generator must not overlap.
         self._tts, self._lock = _shared
 
+    def voices(self) -> list[tuple[str, str]]:
+        """``[(label, name), ...]`` preset voices of the loaded model."""
+        fn = getattr(self._tts, "list_preset_voices", None)
+        return [(str(label), str(name)) for label, name in fn()] if fn is not None else []
+
     def with_voice(self, voice: str) -> VieNeuEngine:
         """Same loaded model, another preset voice. ``self`` if unchanged or unknown."""
         if voice == self.voice:
@@ -73,6 +78,9 @@ class SayEngine:
         self.voice = voice
         self.name = f"say-{voice}"
         self._lock = threading.Lock()
+
+    def voices(self) -> list[tuple[str, str]]:
+        return []
 
     def with_voice(self, voice: str) -> SayEngine:
         return self  # fallback engine: VieNeu voice names do not apply to `say`

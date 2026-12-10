@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Menu bar app `VoiceOver Stremio.app`: runs the companion in the background with a status icon (state, film, on/off, voice, start at login, log, restart, quit). The plugin opens it when a film plays. / App trên thanh menu, chạy ngầm, không cần Terminal.
+- The voice choice is shared by the menu bar and the IINA plugin preferences, and saved to `config.toml`.
+- `-v` no longer floods the log with third-party debug lines.
 - Voice picker in IINA (Settings → Plugins → VoiceOver Stremio → Preferences); a change applies to upcoming lines without reopening the film. / Chọn giọng đọc ngay trong IINA.
 
 ## 0.1.0 — 2026-12-10

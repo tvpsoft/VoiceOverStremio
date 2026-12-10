@@ -71,7 +71,23 @@ Lần đầu chạy, chương trình phụ tải model VieNeu về (khoảng 30 
 
 Độ lệch được lưu riêng cho từng thiết bị âm thanh, nên loa ngoài và tai nghe Bluetooth giữ mức riêng của chúng. Phím chỉnh độ trễ phụ đề sẵn có của IINA dời cả chữ lẫn giọng đọc.
 
-Muốn tự chạy chương trình phụ để xem nhật ký:
+### App trên thanh menu
+
+`scripts/install.sh` còn tạo **VoiceOver Stremio.app** (trong `/Applications`) và mở nó. App chạy chương trình phụ ngầm, có biểu tượng trên thanh menu của Mac, nên không cần mở Terminal. Khi bạn phát phim, plugin cũng tự mở app nếu nó chưa chạy.
+
+```
+🎙 VoiceOver Stremio
+   ● Đang chạy · Hải Đăng · Galaxy Buds3     trạng thái · giọng · thiết bị âm thanh
+   Phim: Resident.Alien.S01E03…              phim đang phát
+   ✓ Thuyết minh bật                         bật/tắt thuyết minh
+   Giọng đọc ▸                               25 giọng
+   ✓ Mở cùng máy Mac                         tự chạy khi đăng nhập
+   Mở nhật ký · Khởi động lại · Thoát
+```
+
+Biểu tượng cho biết trạng thái: đồng hồ cát khi đang nạp giọng đọc, sóng âm khi sẵn sàng (tô đặc khi đang đọc), loa gạch chéo khi tắt thuyết minh, tam giác cảnh báo khi có lỗi. Nhật ký nằm ở `~/Library/Logs/VoiceOverStremio/companion.log`.
+
+Muốn chạy chương trình phụ trong Terminal thay cho app (thoát app trước):
 
 ```bash
 voiceover-companion serve -v
@@ -98,7 +114,7 @@ File cấu hình không bắt buộc: `~/.config/voiceover-stremio/config.toml`.
 ## Xử lý sự cố
 
 - **Không tìm thấy phụ đề.** Tự nạp phụ đề tiếng Việt trong IINA (Subtitles → Load / Online), giọng đọc sẽ đọc theo.
-- **Không có tiếng đọc.** Chạy `curl 127.0.0.1:47811/health`, kết quả phải là `{"ok": true, ...}`. `engine: loading` nghĩa là model đang nạp. Nếu không, chạy `voiceover-companion serve -v` và xem nhật ký.
+- **Không có tiếng đọc.** Xem biểu tượng trên thanh menu: đồng hồ cát là model đang nạp, tam giác cảnh báo là có lỗi (menu → Mở nhật ký để xem). Không dùng app thì chạy `voiceover-companion serve -v` và xem nhật ký.
 - **Không có gì xảy ra.** Kiểm tra plugin đã bật trong IINA → Settings → Plugins.
 - **Tai nghe Bluetooth bị lệch.** Chỉnh bằng `Ctrl+Alt+[` / `Ctrl+Alt+]`.
 - **Cổng đã bị dùng.** Đổi `port` trong file cấu hình và trong tuỳ chọn `port` của plugin.

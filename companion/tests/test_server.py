@@ -26,6 +26,13 @@ class FakeSession:
         path, self.show = self.show, None
         return path
 
+    voice = "Hải Đăng"
+    push = None
+
+    def take_enabled_push(self):
+        v, self.push = self.push, None
+        return v
+
     def set_voice(self, voice):
         self.calls.append(("voice", voice))
 
@@ -52,7 +59,7 @@ def server():
 
 def test_server_endpoints_roundtrip(server):
     client, session = server
-    assert client.get("/health").json() == {"ok": True, "engine": "fake-engine", "duck_ratio": 0.45}
+    assert client.get("/health").json() == {"ok": True, "engine": "fake-engine", "duck_ratio": 0.45, "mode": "serve"}
 
     r = client.post("/session", json={"url": "http://x/a.mkv", "title": None})
     assert r.status_code == 200 and r.json() == {"ok": True}
@@ -60,7 +67,7 @@ def test_server_endpoints_roundtrip(server):
 
     body = {"position": 12.5, "paused": False, "speed": 1.5, "sub_delay": -0.25,
             "sub_file": "/tmp/a.srt", "enabled": True}
-    assert client.post("/state", json=body).json() == {"speaking": True, "osd": ["hello"]}
+    assert client.post("/state", json=body).json() == {"speaking": True, "osd": ["hello"], "voice": "Hải Đăng"}
     _, st, sub_file, enabled = session.calls[-1]
     assert (st.position, st.paused, st.speed, st.sub_delay) == (12.5, False, 1.5, -0.25)
     assert sub_file == "/tmp/a.srt" and enabled is True
@@ -116,3 +123,30 @@ def test_state_passes_voice_to_session(server):
     session.calls.clear()
     client.post("/state", json=body)
     assert not [c for c in session.calls if c[0] == "voice"]
+
+
+def test_state_reports_voice_and_enabled_push_once(server):
+    client, session = server
+    body = {"position": 1.0, "paused": False, "speed": 1.0, "sub_delay": 0.0,
+            "sub_file": None, "enabled": True}
+    session.push = False
+    first = client.post("/state", json=body).json()
+    assert first["voice"] == "Hải Đăng" and first["enabled"] is False
+    assert "enabled" not in client.post("/state", json=body).json()
+
+
+def test_shutdown_needs_json_content_type(server):
+    client, session = server
+    r = client.post("/shutdown", content=b"{}", headers={"Content-Type": "text/plain"})
+    assert r.status_code == 415
+
+
+def test_shutdown_with_json_stops_server():
+    srv = make_server(FakeSession(), 0)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    r = httpx.post(f"http://127.0.0.1:{srv.server_address[1]}/shutdown", json={}, timeout=5)
+    assert r.json() == {"ok": True}
+    t.join(timeout=5)
+    assert not t.is_alive()
+    srv.server_close()

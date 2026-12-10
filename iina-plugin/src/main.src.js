@@ -8,6 +8,8 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
   var WATCHDOG_MS = 2000;
   var STOP_WAIT_MS = 1000;
   var enabled = true;
+  var APP_NAME = "VoiceOver Stremio";
+  var lastVoice = null; // voice the companion last reported; null until the first /state reply
   var timer = null;
   var inFlight = false;
   var reqSeq = 0;
@@ -77,8 +79,14 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
   async function ensureCompanion(myGen) {
     if (await healthy()) return true;
     safe(function () {
-      var path = utils.resolvePath(preferences.get("companionPath"));
-      utils.exec(path, ["serve"]).catch(function (e) { console.log("voiceover: exec failed " + e); }); // not awaited
+      function startCli() {
+        var path = utils.resolvePath(preferences.get("companionPath"));
+        utils.exec(path, ["serve"]).catch(function (e) { console.log("voiceover: exec failed " + e); });
+      }
+      // Prefer the menu bar app (icon, log file); fall back to the bare CLI when it is not installed.
+      utils.exec("/usr/bin/open", ["-g", "-a", APP_NAME]).then(function (r) {
+        if (!r || r.status !== 0) startCli();
+      }, startCli); // not awaited
     });
     for (var i = 0; i < 20; i++) {
       await sleep(500);
@@ -111,6 +119,22 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
 
   function isNum(x) { return typeof x === "number" && isFinite(x); }
 
+  // The voice is shared with the menu bar app: send ours only when the user changed it here,
+  // never before we know the companion's (a stale preference must not undo a menu choice).
+  function voiceToSend() {
+    var pref = safe(function () { return preferences.get("voice"); });
+    if (lastVoice === null || typeof pref !== "string" || !pref || pref === lastVoice) return "";
+    return pref;
+  }
+
+  function mirrorCompanion(d) {
+    if (typeof d.voice === "string" && d.voice && d.voice !== lastVoice) {
+      lastVoice = d.voice;
+      safe(function () { preferences.set("voice", d.voice); });
+    }
+    if (typeof d.enabled === "boolean") enabled = d.enabled; // toggled from the menu bar
+  }
+
   function tick() {
     if (inFlight || !startSettled) return;
     var payload;
@@ -123,7 +147,7 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
         subDelay: mpv.getNumber("sub-delay"),
         subFile: findExternalSubFile(mpv.getNative("track-list")),
         enabled: enabled,
-        voice: safe(function () { return preferences.get("voice"); }),
+        voice: voiceToSend(),
       });
     } catch (e) { return; }
     if (!isNum(payload.position) || !isNum(payload.speed) || typeof payload.paused !== "boolean") return;
@@ -144,6 +168,7 @@ const { core, mpv, event, http, utils, menu, console, preferences } = iina;
       if (r.statusCode !== 200) throw new Error("status " + r.statusCode);
       var d = r.data || {};
       reporter.ok();
+      safe(function () { mirrorCompanion(d); });
       safe(function () { ducker.update(!!d.speaking); });
       var osd = d.osd || [];
       for (var i = 0; i < osd.length; i++) (function (m) { safe(function () { core.osd(m); }); })(osd[i]);

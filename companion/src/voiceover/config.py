@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -30,7 +31,10 @@ class Config:
 
 
 def _resolve(path: Path | None) -> Path:
-    return DEFAULT_PATH if path is None else path
+    if path is not None:
+        return path
+    env = os.environ.get("VOICEOVER_STREMIO_CONFIG")  # another config file (testing, second setup)
+    return Path(env).expanduser() if env else DEFAULT_PATH
 
 
 def _read_raw(path: Path) -> dict[str, Any]:
@@ -86,5 +90,14 @@ def save_device_offset(path: Path | None, device: str, offset_ms: int) -> None:
     table = dict(raw.get("device_offsets_ms", {}))
     table[device] = int(offset_ms)
     raw["device_offsets_ms"] = table
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(_dump(raw), encoding="utf-8")
+
+
+def save_config_value(path: Path | None, key: str, value: Any) -> None:
+    """Set one top-level key, preserving every other key in the file."""
+    target = _resolve(path)
+    raw = _read_raw(target)
+    raw[key] = value
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(_dump(raw), encoding="utf-8")

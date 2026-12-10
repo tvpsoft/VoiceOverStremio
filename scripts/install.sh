@@ -43,10 +43,17 @@ else
   echo "Bấm đúp file đó để cài vào IINA (hoặc: open \"$PKG\")."
 fi
 
+echo "==> Tạo app thanh menu"
+APP_PATH="$("$ROOT/scripts/make-app.sh")"
+echo "Đã tạo: $APP_PATH"
+open -g "$APP_PATH" || true
+
 cat <<'MSG'
 
 Xong. Bước tiếp:
   1. Stremio -> Settings -> Player -> External player = IINA.
   2. Khởi động lại IINA (Preferences -> Plugins phải có "VoiceOver Stremio"; cấp quyền khi được hỏi).
   3. Lần chạy đầu companion tải model VieNeu (~30 s); sau đó xem phim bình thường.
+  4. Biểu tượng VoiceOver Stremio đã có trên thanh menu; bật "Mở cùng máy Mac" trong menu đó
+     để nó tự chạy khi đăng nhập.
 MSG

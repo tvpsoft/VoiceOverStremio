@@ -42,3 +42,12 @@ def test_unknown_key_ignored(tmp_path: Path):
     cfg = load_config(p)
     assert cfg.port == 5000
     assert not hasattr(cfg, "bogus_key")
+
+
+def test_save_config_value_keeps_other_keys(tmp_path):
+    from voiceover.config import save_config_value, save_device_offset
+    p = tmp_path / "c.toml"
+    save_device_offset(p, "AirPods", 120)
+    save_config_value(p, "voice", "Mai Anh")
+    cfg = load_config(p)
+    assert cfg.voice == "Mai Anh" and cfg.device_offsets_ms == {"AirPods": 120}

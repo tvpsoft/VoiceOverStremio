@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import logging
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -70,13 +71,19 @@ class _Handler(BaseHTTPRequestHandler):
         return body
 
     def _dispatch(self, method: str) -> None:
+        if method == "POST" and self.path.split("?", 1)[0] == "/shutdown":
+            self._shutdown()
+            return
         try:
             route = self.server.routes.get((method, self.path.split("?", 1)[0]))
             if route is None:
                 self._send(404, {"ok": False, "error": "not found"})
                 return
             body = self._body() if method == "POST" else {}
-            self._send(200, route(self.server.session, body))
+            payload = route(self.server.session, body)
+            if route is _health:
+                payload = _health_with_mode(self.server, payload)
+            self._send(200, payload)
         except (BadRequest, KeyError, TypeError, ValueError) as e:
             log.warning("bad request %s %s: %r", method, self.path, e)
             self._send(400, {"ok": False, "error": f"bad request: {e!r}"})
@@ -86,6 +93,17 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send(500, {"ok": False, "error": str(e)})
             except Exception:  # noqa: BLE001 - client went away
                 pass
+
+    def _shutdown(self) -> None:
+        # JSON content type only: a web page cannot send it cross-origin without a preflight,
+        # which this server never answers, so a browser tab cannot stop the companion.
+        ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if ctype != "application/json":
+            self._send(415, {"ok": False, "error": "Content-Type must be application/json"})
+            return
+        self._send(200, {"ok": True})
+        log.info("shutdown requested")
+        threading.Thread(target=self.server.shutdown, name="voiceover-shutdown", daemon=True).start()
 
     def do_GET(self) -> None:  # noqa: N802 - stdlib naming
         self._dispatch("GET")
@@ -98,6 +116,11 @@ def _health(session: Any, body: dict[str, Any]) -> dict[str, Any]:
     if session is None:  # bound before the session is attached (see __main__)
         return {"ok": True, "engine": "loading"}
     return {"ok": True, "engine": session.engine_name, "duck_ratio": session.duck_ratio}
+
+
+def _health_with_mode(server: "CompanionServer", payload: dict[str, Any]) -> dict[str, Any]:
+    payload["mode"] = server.mode
+    return payload
 
 
 def _session(session: Any, body: dict[str, Any]) -> dict[str, Any]:
@@ -127,6 +150,14 @@ def _state(session: Any, body: dict[str, Any]) -> dict[str, Any]:
     path = take() if take is not None else None
     if path:
         out["sub_add"] = path
+    # The voice is shared with the menu bar; the player mirrors it into its preferences.
+    current = getattr(session, "voice", None)
+    if isinstance(current, str) and current:
+        out["voice"] = current
+    push = getattr(session, "take_enabled_push", None)
+    enabled = push() if push is not None else None
+    if enabled is not None:
+        out["enabled"] = enabled
     return out
 
 
@@ -152,6 +183,8 @@ class CompanionServer(ThreadingHTTPServer):
         ("POST", "/offset"): _offset,
         ("POST", "/stop"): _stop,
     }
+
+    mode = "serve"  # "menubar" when run by the menu bar app; a second app must not replace it
 
     def __init__(self, session: Any, port: int, host: str = HOST) -> None:
         self.session = session  # may be attached after binding (see __main__)

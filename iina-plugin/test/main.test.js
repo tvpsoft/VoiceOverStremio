@@ -9,7 +9,8 @@ const main = fs.readFileSync(path.join(__dirname, "../src/main.src.js"), "utf8")
 const flush = () => new Promise((r) => setImmediate(r));
 
 function setup(opts = {}) {
-  const posts = [], osd = [], handlers = {}, timers = [], sets = [], commands = [];
+  const posts = [], osd = [], handlers = {}, timers = [], sets = [], commands = [], execs = [], prefSets = [];
+  const prefs = { port: 47811, voice: opts.voice, companionPath: "~/x" };
   let healthOk = opts.healthOk !== false;
   let volume = 100;
   const status = { position: 1, paused: false, speed: 1, url: "http://x/a.mkv", title: "A" };
@@ -39,10 +40,13 @@ function setup(opts = {}) {
         return Promise.resolve(respond(p));
       },
     },
-    utils: { exec: () => Promise.resolve(), resolvePath: (x) => x },
+    utils: {
+      exec: (cmd, args) => { execs.push([cmd, args]); return Promise.resolve({ status: opts.openStatus === undefined ? 0 : opts.openStatus }); },
+      resolvePath: (x) => x,
+    },
     menu: { addItem() {}, item: () => ({}) },
     console: { log() {} },
-    preferences: { get: (k) => (k === "port" ? 47811 : k === "voice" ? opts.voice : "~/x") },
+    preferences: { get: (k) => prefs[k], set: (k, v) => { prefs[k] = v; prefSets.push([k, v]); } },
   };
   const ctx = {
     iina, module: undefined,
@@ -54,7 +58,7 @@ function setup(opts = {}) {
   vm.runInContext(lib + "\n" + main, ctx);
   const interval = () => timers.find((t) => t.iv && t.on);
   return {
-    posts, osd, handlers, timers, status, sets, pending, stopPending, commands,
+    posts, osd, handlers, timers, status, sets, pending, stopPending, commands, execs, prefs, prefSets,
     volume: () => volume, setHealth: (v) => { healthOk = v; },
     tick: () => interval().fn(),
     hasInterval: () => !!interval(),
@@ -184,12 +188,46 @@ test("sub_add in /state reply loads and selects the subtitle in IINA", async () 
   assert.strictEqual(JSON.stringify(t.commands.filter((c) => c[0] === "sub-add")), JSON.stringify([["sub-add", ["/c/subs/a.srt", "select", "Tiếng Việt"]]]));
 });
 
-test("voice preference is sent with every /state", async () => {
-  const t = setup({ voice: "Mai Anh" });
+test("voice: adopt the companion's, send ours only after the user changes it", async () => {
+  const t = setup({ voice: "Mai Anh",
+    respond: (p) => (p === "/state" ? { statusCode: 200, data: { speaking: false, osd: [], voice: "Trúc Ly" } } : { statusCode: 200, data: {} }) });
   t.handlers["iina.file-loaded"]();
   for (let i = 0; i < 6; i++) await flush();
-  t.tick(); await flush();
+  t.tick(); await flush(); await flush();
+  const st = () => t.posts.filter((p) => p.path === "/state");
+  assert.strictEqual(st()[0].options.data.voice, ""); // stale pref not sent before we know the companion's
+  assert.strictEqual(t.prefs.voice, "Trúc Ly"); // mirrored from the companion (menu bar choice)
+  t.tick(); await flush(); await flush();
+  assert.strictEqual(st()[1].options.data.voice, "");
+  t.prefs.voice = "Mai Anh"; // user picks in IINA preferences
+  t.tick(); await flush(); await flush();
+  assert.strictEqual(st()[2].options.data.voice, "Mai Anh");
+});
+
+test("enabled pushed by the menu bar is adopted", async () => {
+  let push = true;
+  const t = setup({ respond: (p) => {
+    if (p !== "/state") return { statusCode: 200, data: {} };
+    const d = { speaking: false, osd: [] };
+    if (push) { d.enabled = false; push = false; }
+    return { statusCode: 200, data: d };
+  } });
+  t.handlers["iina.file-loaded"]();
+  for (let i = 0; i < 6; i++) await flush();
+  t.tick(); await flush(); await flush();
+  t.tick(); await flush(); await flush();
   const st = t.posts.filter((p) => p.path === "/state");
-  assert.strictEqual(st.length, 1);
-  assert.strictEqual(st[0].options.data.voice, "Mai Anh");
+  assert.strictEqual(st[0].options.data.enabled, true);
+  assert.strictEqual(st[1].options.data.enabled, false);
+});
+
+test("companion start tries the menu bar app, then the CLI", async () => {
+  for (const [openStatus, expected] of [[0, 1], [1, 2]]) {
+    const t = setup({ healthOk: false, openStatus });
+    t.handlers["iina.file-loaded"]();
+    for (let i = 0; i < 6; i++) await flush();
+    assert.strictEqual(JSON.stringify(t.execs[0]), JSON.stringify(["/usr/bin/open", ["-g", "-a", "VoiceOver Stremio"]]));
+    assert.strictEqual(t.execs.length, expected);
+    if (expected === 2) assert.strictEqual(JSON.stringify(t.execs[1]), JSON.stringify(["~/x", ["serve"]]));
+  }
 });

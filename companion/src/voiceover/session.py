@@ -66,6 +66,7 @@ class Session:
         now: Callable[[], float] = time.monotonic,
         spawn: Callable[[Callable[[], None]], None] = _spawn_thread,
         generator_factory: Callable[..., Any] = Generator,
+        save_voice: Callable[[str], None] | None = None,
     ) -> None:
         self._cfg = cfg
         self._output = output
@@ -75,6 +76,8 @@ class Session:
         self._now = now
         self._spawn = spawn
         self._gen_factory = generator_factory
+        self._save_voice = save_voice  # persists a voice choice (config.toml); None in tests
+        self._push_enabled: bool | None = None  # menu bar toggle, sent once to the player
         self._lock = threading.RLock()
         # Generator stop()/start() run on one background thread, in order: never on an
         # HTTP thread (stop() may join a synthesis for seconds), and an old generator is
@@ -101,6 +104,8 @@ class Session:
         self._own_sub: str | None = None  # file we saved for IINA to display
         self._show_sub: str | None = None  # pending: tell the plugin to load it
         self._manual = False
+        self._film_url: str | None = None
+        self._film: str | None = None  # file name, for the menu bar
         self._enabled: bool | None = None
         self._last_state_at: float | None = None
         self._stale = False
@@ -123,7 +128,10 @@ class Session:
     def set_engine(self, engine: TTSEngine) -> None:
         """Engine finished loading: start a generator for already-loaded cues."""
         with self._lock:
-            self._engine = self._voiced(engine)
+            voiced = self._voiced(engine)
+            self._engine = voiced
+            if voiced is not engine:
+                self._persist_voice(voiced)
             if self._cues and self._generator is None:
                 self._generator = self._new_generator()
                 self._swap_generators(None, self._generator)
@@ -132,10 +140,22 @@ class Session:
         with_voice = getattr(engine, "with_voice", None)
         return with_voice(self._voice_req or self._cfg.voice) if with_voice is not None else engine
 
+    def _persist_voice(self, engine: TTSEngine) -> None:
+        voice = getattr(engine, "voice", None)
+        if not voice or voice == self._cfg.voice:
+            return
+        self._cfg.voice = voice
+        if self._save_voice is not None:
+            try:
+                self._save_voice(voice)
+            except Exception as e:  # noqa: BLE001 - a read-only config must not break playback
+                log.warning("cannot save voice %r: %s", voice, e)
+
     def set_voice(self, voice: str) -> None:
-        """Player picked a voice ("" = config default). Upcoming lines are re-synthesized in it."""
+        """Player or menu picked a voice: upcoming lines are re-synthesized in it, and it is
+        saved as the default. Empty or unknown names change nothing."""
         with self._lock:
-            if voice == self._voice_req:
+            if not voice or voice == self.voice:
                 return
             self._voice_req = voice
             engine = self._engine
@@ -145,6 +165,7 @@ class Session:
             if new is engine:
                 return
             self._engine = new
+            self._persist_voice(new)
             log.info("voice changed: %s", new.name)
             self._osd.append(OSD_VOICE.format(getattr(new, "voice", new.name)))
             if self._cues:
@@ -152,10 +173,51 @@ class Session:
                 self._generator = self._new_generator()
                 self._swap_generators(old, self._generator)
 
+    @property
+    def voice(self) -> str:
+        engine = self._engine
+        v = getattr(engine, "voice", None) if engine is not None else None
+        return v or self._voice_req or self._cfg.voice
+
+    def voices(self) -> list[tuple[str, str]]:
+        """``[(label, name), ...]`` the loaded engine offers; empty while loading."""
+        fn = getattr(self._engine, "voices", None)
+        try:
+            return list(fn()) if fn is not None else []
+        except Exception:  # noqa: BLE001
+            return []
+
+    def request_enabled(self, enabled: bool) -> None:
+        """Menu bar toggle: the next /state reply tells the player to switch."""
+        with self._lock:
+            self._push_enabled = bool(enabled)
+
+    def take_enabled_push(self) -> bool | None:
+        with self._lock:
+            v, self._push_enabled = self._push_enabled, None
+            return v
+
+    def status(self) -> dict[str, Any]:
+        """Snapshot for the menu bar."""
+        with self._lock:
+            engine = self._engine
+            st = self._clock.state
+            return {
+                "engine_ready": engine is not None,
+                "engine": engine.name if engine is not None else "loading",
+                "voice": self.voice,
+                "film": self._film,
+                "playing": st is not None and not self._stale,
+                "enabled": self._enabled if self._push_enabled is None else self._push_enabled,
+                "has_subtitles": bool(self._cues),
+            }
+
     def start(self, url: str, title: str | None) -> None:
         with self._lock:
             self._stop_locked()
             epoch = self._epoch  # captured in the same critical section as the increment
+            self._film_url = url
+            self._film = title or None
             self._osd.append(OSD_SEARCHING)
         self._spawn(lambda: self._find_subtitles(epoch, url, title))
 
@@ -277,6 +339,9 @@ class Session:
         if not filename:
             log.info("no filename for %s", url)
             return None
+        with self._lock:
+            if self._film_url == url:
+                self._film = Path(filename).stem
         guess = guess_media(filename)
         if guess is None:
             log.info("could not guess media from %r", filename)
