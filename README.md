@@ -1,60 +1,128 @@
 # VoiceOver Stremio
 
-Đọc phụ đề tiếng Việt thành giọng thuyết minh (VieNeu-TTS chạy local) khi xem phim Stremio bằng IINA trên Mac.
+**English** · [Tiếng Việt](README.vi.md)
 
-Luồng: Stremio -> mở IINA -> plugin IINA báo file/vị trí phát -> companion (Python, `127.0.0.1:47811`) tự tìm phụ đề tiếng Việt (OpenSubtitles qua Stremio), tạo giọng trước, phát đúng nhịp phim và giảm tiếng phim khi đang đọc. Companion lỗi thì phim vẫn chạy bình thường.
+VoiceOver Stremio reads Vietnamese subtitles aloud as a voice-over, the way Vietnamese TV dubs films ("thuyết minh"). It works while you watch Stremio content in [IINA](https://iina.io) on a Mac. The voice is generated on your own machine with [VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS); nothing is sent to a cloud TTS service.
 
-## Yêu cầu
-- macOS (Apple Silicon), IINA >= 1.4, Stremio
-- [`uv`](https://docs.astral.sh/uv/) (`brew install uv`), Node.js (build plugin)
-- Stremio -> Settings -> Player -> External player = IINA
+- Finds Vietnamese subtitles for the film by itself, through the OpenSubtitles addon that Stremio uses.
+- Shows those subtitles in IINA and reads them in time with the film.
+- Lowers the film's sound while the voice speaks, then brings it back. IINA's volume control is left alone.
+- If a line's voice is not ready in time, that line is skipped instead of drifting out of sync.
+- If the helper program stops, the film keeps playing normally.
 
-## Cài đặt
-```bash
-scripts/install.sh          # cài companion + đóng gói build/VoiceOver.iinaplugin-<ver>.iinaplgz (bấm đúp để cài)
-scripts/install.sh --dev    # cài companion + symlink plugin (phát triển)
+> This is an independent hobby project. It is not affiliated with Stremio, IINA, OpenSubtitles or VieNeu-TTS.
+
+## How it works
+
 ```
-Sau đó khởi động lại IINA. Lần chạy đầu companion tải model VieNeu (~30 s).
+Stremio ──opens──▶ IINA ──plugin: file, position, speed──▶ companion (Python, 127.0.0.1:47811)
+                    ▲                                         │ finds Vietnamese subtitles (OpenSubtitles via Stremio)
+                    │                                         │ synthesizes speech ahead of time (VieNeu-TTS)
+                    └──── subtitle track, lower film audio ◀──┘ plays the voice in time with the film
+```
 
-## Cách dùng
-Bấm Play trong Stremio. OSD báo đang tìm / đã tải phụ đề, giọng đọc tự chạy.
+There are two parts:
 
-| Phím | Tác dụng |
+- **IINA plugin** (`iina-plugin/`). It tells the companion what is playing and where playback is. It loads the subtitle track and lowers the film's sound while the voice speaks.
+- **Companion** (`companion/`). A local Python service. It identifies the film, downloads the subtitles, synthesizes and caches the speech, and plays it on your current audio output.
+
+See [docs/system-architecture.md](docs/system-architecture.md) for the details.
+
+## Requirements
+
+- macOS on Apple Silicon (built and tested on an M2 Max)
+- [IINA](https://iina.io) 1.4 or later
+- [Stremio](https://www.stremio.com) with the OpenSubtitles addon, and IINA set as its external player: Stremio → Settings → Player → External player → IINA
+- [uv](https://docs.astral.sh/uv/) (`brew install uv`)
+- Node.js, to build the plugin and run its tests
+
+## Install
+
+```bash
+git clone https://github.com/tvpsoft/VoiceOverStremio.git
+cd VoiceOverStremio
+scripts/install.sh
+```
+
+The script installs the companion as `~/.local/bin/voiceover-companion` and builds `build/VoiceOver.iinaplugin-<version>.iinaplgz`.
+
+1. Double-click the `.iinaplgz` file to install the plugin in IINA.
+2. In IINA → Settings → Plugins, make sure **VoiceOver Stremio** is enabled.
+3. Restart IINA.
+
+For development, `scripts/install.sh --dev` links the plugin instead of packing it.
+
+The first time the companion starts, it downloads the VieNeu model (about 30 seconds).
+
+## Usage
+
+1. Press Play in Stremio. The film opens in IINA.
+2. The plugin starts the companion if it is not already running.
+3. A message in the corner of the screen shows the subtitle search, then "Đã tải phụ đề: …" once the subtitles are downloaded.
+4. The Vietnamese subtitle track appears and the voice-over starts.
+
+| Shortcut | Action |
 |---|---|
-| `Ctrl+Alt+v` | Bật/tắt thuyết minh |
-| `Ctrl+Alt+[` | Giọng đọc sớm hơn 50 ms |
-| `Ctrl+Alt+]` | Giọng đọc muộn hơn 50 ms |
+| `Ctrl+Alt+V` | Turn the voice-over on or off |
+| `Ctrl+Alt+[` | Voice 50 ms earlier |
+| `Ctrl+Alt+]` | Voice 50 ms later |
 
-Độ lệch lưu riêng cho từng thiết bị âm thanh (loa / AirPods).
+The timing offset is saved separately for each audio device, so speakers and Bluetooth headphones each keep their own. IINA's own subtitle-delay shortcuts move the text and the voice together.
 
-## Cấu hình
-File `~/.config/voiceover-stremio/config.toml` (tuỳ chọn; thiếu khoá thì dùng mặc định):
+To run the companion yourself and see its log:
 
-| Khoá | Mặc định | Ý nghĩa |
+```bash
+voiceover-companion serve -v
+```
+
+## Configuration
+
+The settings file is optional: `~/.config/voiceover-stremio/config.toml`. Any key you leave out uses its default.
+
+| Key | Default | Meaning |
 |---|---|---|
-| `voice` | `"Hải Đăng"` | Giọng VieNeu |
-| `tts_model` | `"v3turbo"` | `"v3turbo"` hoặc `"v3nano"` (nhẹ hơn, CPU yếu) |
-| `duck_ratio` | `0.30` | Mức tiếng phim khi đang đọc |
-| `max_speedup` | `1.3` | Tăng tốc tối đa để vừa khoảng trống |
-| `max_lag_s` | `2.0` | Trễ quá mức này (giây) thì bỏ câu |
-| `lookahead_s` | `90.0` | Tạo giọng trước bao nhiêu giây |
-| `port` | `47811` | Cổng companion (127.0.0.1) |
-| `cache_dir` | `~/Library/Caches/VoiceOverStremio` | Cache âm thanh |
-| `[device_offsets_ms]` | `{}` | Độ lệch (ms) theo thiết bị, tự ghi bởi phím chỉnh |
+| `voice` | `"Hải Đăng"` | VieNeu voice |
+| `tts_model` | `"v3turbo"` | `"v3turbo"`, or `"v3nano"` (lighter, for slower machines) |
+| `duck_ratio` | `0.30` | Film volume while the voice speaks (0 to 1) |
+| `max_speedup` | `1.3` | Most the voice may be sped up to fit a gap |
+| `max_lag_s` | `2.0` | Skip a line if its voice would start later than this (seconds) |
+| `lookahead_s` | `90.0` | How far ahead to synthesize (seconds) |
+| `port` | `47811` | Companion port, on 127.0.0.1 only |
+| `cache_dir` | `~/Library/Caches/VoiceOverStremio` | Voice and subtitle cache |
+| `[device_offsets_ms]` | `{}` | Timing offset per audio device, written by the shortcuts |
 
-## Xử lý sự cố
-- **Không tìm thấy phụ đề**: chọn phụ đề tiếng Việt trong IINA (Subtitles -> Load/Online); giọng tự chạy theo.
-- **Không có tiếng**: `curl 127.0.0.1:47811/health` phải trả `{"ok": true, ...}`. Nếu không, chạy `voiceover-companion serve -v` xem log. `engine: loading` nghĩa là model đang nạp.
-- **Bluetooth lệch**: chỉnh bằng `Ctrl+Alt+[` / `]`.
-- **Cổng bận**: đổi `port` trong config (và preference `port` của plugin).
-- **Xoá cache âm thanh**: `rm -rf ~/Library/Caches/VoiceOverStremio` (khoảng 50–100 MB mỗi phim; tự tạo lại khi xem).
+## Troubleshooting
 
-## Giới hạn
-- Chỉ hỗ trợ một cửa sổ IINA tại một thời điểm: hai cửa sổ dùng chung một phiên companion nên sẽ tranh nhau.
+- **No subtitles found.** Load a Vietnamese subtitle in IINA yourself (Subtitles → Load / Online). The voice follows it.
+- **No voice.** Run `curl 127.0.0.1:47811/health`; it should return `{"ok": true, ...}`. `engine: loading` means the model is still loading. Otherwise run `voiceover-companion serve -v` and read the log.
+- **Nothing happens at all.** Check that the plugin is enabled in IINA → Settings → Plugins.
+- **Voice early or late on Bluetooth.** Adjust it with `Ctrl+Alt+[` / `Ctrl+Alt+]`.
+- **Port already in use.** Change `port` in the config file and the plugin's `port` preference.
+- **Clear the cache.** `rm -rf ~/Library/Caches/VoiceOverStremio` (about 50–100 MB per film; rebuilt as you watch).
 
-## Phát triển
+## Known limits
+
+- One IINA window at a time: two windows share one companion session.
+- Only Vietnamese subtitles are read; there is no translation.
+- More in [docs/project-roadmap.md](docs/project-roadmap.md).
+
+## Development
+
 ```bash
 cd companion && uv run pytest -q
 node --test iina-plugin/test/lib.test.js iina-plugin/test/main.test.js
+scripts/build-plugin.sh
 ```
-Thiết kế: `docs/superpowers/specs/2026-12-10-voiceover-stremio-design.md`. Tài liệu khác trong `docs/`.
+
+- Design: [docs/superpowers/specs/2026-12-10-voiceover-stremio-design.md](docs/superpowers/specs/2026-12-10-voiceover-stremio-design.md)
+- Codebase map: [docs/codebase-summary.md](docs/codebase-summary.md)
+- Manual test checklist: [docs/manual-test.md](docs/manual-test.md)
+
+Most design documents are in Vietnamese. Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE). Third-party parts keep their own licenses:
+
+- VieNeu-TTS code is Apache-2.0. Its model weights are downloaded from the upstream project when the companion first starts, and their own license applies.
+- Subtitles come from OpenSubtitles and their uploaders. Follow their terms of use.

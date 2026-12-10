@@ -2,12 +2,23 @@
   "name": "VoiceOver Stremio",
   "identifier": "com.voiceover.stremio",
   "version": "0.1.0",
-  "author": { "name": "VoiceOver" },
+  "author": {
+    "name": "tvpsoft",
+    "url": "https://github.com/tvpsoft"
+  },
   "entry": "main.js",
-  "permissions": ["show-osd", "network-request", "file-system"],
-  "allowedDomains": ["127.0.0.1"],
+  "permissions": [
+    "show-osd",
+    "network-request",
+    "file-system"
+  ],
+  "allowedDomains": [
+    "127.0.0.1"
+  ],
   "preferenceDefaults": {
     "companionPath": "~/.local/bin/voiceover-companion",
     "port": 47811
-  }
+  },
+  "ghRepo": "tvpsoft/VoiceOverStremio",
+  "description": "Reads Vietnamese subtitles aloud as a voice-over (VieNeu-TTS) for Stremio films played in IINA."
 }
