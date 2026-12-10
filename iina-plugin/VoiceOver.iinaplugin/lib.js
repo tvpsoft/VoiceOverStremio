@@ -71,9 +71,10 @@ function createDucker(opts) {
       for (var i = 0; i < recent.length; i++) {
         if (Math.abs(v - recent[i]) <= 0.5) return;
       }
-      if (ducked) {
+      if (ducked || restoring) {
         base = v;
         gen++; // user took over; stop any ramp
+        restoring = false;
       }
     },
   };

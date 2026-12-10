@@ -149,3 +149,21 @@ test("restore mid un-duck ramp sets base", () => {
   assert.strictEqual(s.v, 80);
   assert.strictEqual(s.sets.length, n);
 });
+
+test("user volume change during un-duck ramp is honored", () => {
+  const s = makeVol(80);
+  const { d, queue, drain } = queued(s);
+  d.update(true); drain();
+  d.update(false);
+  queue.shift()();
+  s.v = 37;
+  d.onUserVolume(37);
+  const n = s.sets.length;
+  drain();
+  assert.strictEqual(s.v, 37);
+  assert.strictEqual(s.sets.length, n);
+  d.update(true); drain();
+  assert.strictEqual(s.v, 11.1);
+  d.update(false); drain();
+  assert.strictEqual(s.v, 37);
+});
