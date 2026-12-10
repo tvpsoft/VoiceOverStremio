@@ -37,12 +37,17 @@ class VoiceOverService : Service() {
         } catch (e: Exception) {
             Log.w("VoiceOver", "cannot run in foreground: $e")
             stopSelf()
+            return START_NOT_STICKY
         }
+        instance = this
+        if (gate.onForeground()) stopSelf()
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         Hub.removeListener(onStatus)
+        if (instance === this) instance = null
+        gate.onGone()
         super.onDestroy()
     }
 
@@ -67,23 +72,23 @@ class VoiceOverService : Service() {
         private const val CHANNEL = "voiceover"
         private const val ID = 1
         private const val ACTION_TOGGLE = "com.tvpsoft.voiceover.TOGGLE"
-        private var running = false
+        private val gate = ServiceGate()
+        private var instance: VoiceOverService? = null
 
         fun start(context: Context) {
-            if (running) return
-            running = true
+            if (!gate.start()) return
             try {
                 context.startForegroundService(Intent(context, VoiceOverService::class.java))
             } catch (e: Exception) {
-                running = false
+                gate.onGone()
                 Log.w("VoiceOver", "cannot start service: $e")
             }
         }
 
+        /** Never stopService before startForeground ran: the gate defers it to onStartCommand. */
+        @Suppress("UNUSED_PARAMETER")
         fun stop(context: Context) {
-            if (!running) return
-            running = false
-            context.stopService(Intent(context, VoiceOverService::class.java))
+            if (gate.stop()) instance?.stopSelf()
         }
     }
 }

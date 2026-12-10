@@ -4,8 +4,8 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import com.tvpsoft.voiceover.core.PlaybackSnapshot
-import com.tvpsoft.voiceover.core.guessMedia
 import com.tvpsoft.voiceover.net.Cinemeta
+import com.tvpsoft.voiceover.net.Identifier
 import com.tvpsoft.voiceover.net.StremioServer
 import com.tvpsoft.voiceover.net.Subtitles
 import com.tvpsoft.voiceover.net.UrlHttp
@@ -36,18 +36,15 @@ object Hub {
         settings = Settings(app)
         speaker = Speaker(app)
         val http = UrlHttp()
-        val server = StremioServer(http)
-        val cinemeta = Cinemeta(http)
+        val identifier = Identifier(StremioServer(http), Cinemeta(http))
         val subs = Subtitles(http) { url -> http.getBytes(url) }
         engine = Engine(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
             identify = { title, subtitle ->
                 withContext(Dispatchers.IO) {
-                    val file = server.currentFile(title)
-                    val id = file?.let(::guessMedia)?.let(cinemeta::lookup)
-                        ?: cinemeta.lookupByTitle(title, subtitle)
-                    Log.i(TAG, "identify '$title' / '$subtitle': file=$file id=$id")
-                    id?.let { Engine.Ident(it, if (':' in it) "series" else "movie", file, title) }
+                    val r = identifier.identify(title, subtitle)
+                    Log.i(TAG, "identify '$title' / '$subtitle': $r")
+                    r?.let { Engine.Ident(it.stremioId, if (':' in it.stremioId) "series" else "movie", it.filename, title) }
                 }
             },
             subtitles = { ident ->

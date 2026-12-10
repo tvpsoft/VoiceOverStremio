@@ -98,6 +98,28 @@ class EngineTest {
         assertEquals(1, notes.count { "Không tìm thấy phụ đề tiếng Việt" in it })
     }
 
+    @Test fun engine_failed_lookup_retried_after_stop() = runTest {
+        val v = FakeVoice()
+        val calls = IntArray(1)
+        val e = engine(v, subtitleCalls = calls, subs = null)
+        e.onPlayback("Film", null, snap(true, 0.0)); advanceTimeBy(200)
+        e.stop()
+        e.onPlayback("Film", null, snap(true, 0.0)); advanceTimeBy(200)
+        assertEquals(2, calls[0])
+    }
+
+    @Test fun engine_failed_lookup_retried_after_ten_minutes() = runTest {
+        val v = FakeVoice()
+        val calls = IntArray(1)
+        val e = engine(v, subtitleCalls = calls, subs = null)
+        e.onPlayback("Film", null, snap(true, 0.0)); advanceTimeBy(200)
+        e.onPlayback("Film", null, snap(true, 1.0)); advanceTimeBy(200)
+        assertEquals(1, calls[0])
+        advanceTimeBy(10 * 60_000L)
+        e.onPlayback("Film", null, snap(true, 600.0)); advanceTimeBy(200)
+        assertEquals(2, calls[0])
+    }
+
     @Test fun engine_new_episode_reloads() = runTest {
         val v = FakeVoice()
         val calls = IntArray(1)

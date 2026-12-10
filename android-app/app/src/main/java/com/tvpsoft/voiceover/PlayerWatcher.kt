@@ -42,9 +42,7 @@ class PlayerWatcher : NotificationListenerService() {
     }
 
     private fun pick(list: List<MediaController>) {
-        val playing = { c: MediaController -> c.playbackState?.state == PlaybackState.STATE_PLAYING }
-        val choice = list.firstOrNull { it.packageName == STREMIO }
-            ?: list.firstOrNull(playing)
+        val choice = choosePlayer(list, { it.packageName }, { it.playbackState?.state == PlaybackState.STATE_PLAYING })
         if (choice?.sessionToken == current?.sessionToken) return
         detach()
         if (choice == null) { Hub.stop(); VoiceOverService.stop(this); return }
@@ -73,7 +71,6 @@ class PlayerWatcher : NotificationListenerService() {
     }
 
     companion object {
-        const val STREMIO = "com.stremio.one"
         private const val TAG = "VoiceOver"
     }
 }

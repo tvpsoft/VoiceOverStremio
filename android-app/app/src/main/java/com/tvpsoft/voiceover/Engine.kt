@@ -38,7 +38,8 @@ class Engine(
     }
 
     private var key: Pair<String, String?>? = null
-    private val failed = HashSet<Pair<String, String?>>()
+    /** Films with no subtitles found, and when: retried after RETRY_MS (the network may have been down). */
+    private val failed = HashMap<Pair<String, String?>, Long>()
     private var snap: PlaybackSnapshot? = null
     private var cues: List<Cue> = emptyList()
     private var planner: Planner? = null
@@ -56,7 +57,7 @@ class Engine(
 
     fun onPlayback(title: String, subtitle: String?, s: PlaybackSnapshot) {
         val k = title to subtitle?.takeIf { it.isNotBlank() }
-        if (k != key) { switchTo(k, s); return }
+        if (k != key || (planner == null && loadJob?.isActive != true && retryDue(k))) { switchTo(k, s); return }
         val prev = snap
         snap = s
         if (!s.playing) { voice.stopAll(); voiceFreeAt = 0.0; return }
@@ -72,22 +73,26 @@ class Engine(
         loop = null
         voice.stopAll()
         key = null; snap = null; planner = null; cues = emptyList()
+        failed.clear()
         clearPrepared()
     }
+
+    private fun retryDue(k: Pair<String, String?>): Boolean = failed[k]?.let { now() - it >= RETRY_MS } ?: false
 
     private fun switchTo(k: Pair<String, String?>, s: PlaybackSnapshot) {
         loadJob?.cancel()
         voice.stopAll()
         key = k; snap = s; planner = null; cues = emptyList()
         clearPrepared()
-        if (k in failed) return
+        if (k in failed && !retryDue(k)) return
+        failed.remove(k)
         loadJob = scope.launch {
             // A lookup that throws must never take the app down: treat it as "not found".
             val id = try { identify(k.first, k.second) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             val found = try { id?.let { subtitles(it) } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             if (key != k) return@launch
             if (id == null || found.isNullOrEmpty()) {
-                failed.add(k)
+                failed[k] = now()
                 notify("Không tìm thấy phụ đề tiếng Việt cho ${k.first}")
                 return@launch
             }
@@ -157,5 +162,6 @@ class Engine(
     companion object {
         const val TICK_MS = 100L
         const val SEEK_S = 1.5
+        const val RETRY_MS = 10 * 60_000L
     }
 }
