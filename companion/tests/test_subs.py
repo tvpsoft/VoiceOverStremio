@@ -71,3 +71,29 @@ def test_clean_cues_reindexes():
         Cue(3, 7.0, 8.5, "Tạm biệt"),
     ]
     assert clean_cues(cues) == [Cue(0, 3.0, 4.0, "Chào"), Cue(1, 7.0, 8.5, "Tạm biệt")]
+
+
+def test_nfd_input_normalized():
+    import unicodedata
+
+    nfd = lambda s: unicodedata.normalize("NFD", s)  # noqa: E731
+    assert clean_text(nfd("PHỤ ĐỀ: abc")) is None
+    out = clean_text(nfd("JOHN: Đi thôi"))
+    assert out == "Đi thôi"
+    assert unicodedata.is_normalized("NFC", out)
+    data = nfd("1\n00:00:01,000 --> 00:00:02,000\nXin chào\n").encode("utf-16")
+    cue = parse_subtitles(data)[0]
+    assert cue.text == "Xin chào" and unicodedata.is_normalized("NFC", cue.text)
+    cp = nfd("1\n00:00:01,000 --> 00:00:02,000\nXin chào\n").encode("windows-1258")
+    assert parse_subtitles(cp)[0].text == "Xin chào"
+
+
+def test_dialogue_starting_with_phim_kept():
+    assert clean_text("Phim - hay quá") == "Phim - hay quá"
+    assert clean_text("Phim hay quá") == "Phim hay quá"
+    assert clean_text("Phim: KÝ SINH TRÙNG") is None
+
+
+def test_dash_prefixed_credit_dropped():
+    assert clean_text("- Phụ đề: x") is None
+    assert clean_text("- Anh à?\n- Dịch: abc") == "Anh à?"

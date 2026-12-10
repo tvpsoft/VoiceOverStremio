@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import replace
 
 from .parse import Cue
@@ -9,7 +10,7 @@ from .parse import Cue
 _TAGS = re.compile(r"\{[^}]*\}|<[^>]*>")
 _ANNOT = re.compile(r"\[[^\]]*\]|\([^)]*\)")
 _CREDIT = re.compile(
-    r"^(?:(?:phụ đề|phu de|dịch|biên dịch|người dịch|phim|timing|encode)\s*[:\-]"
+    r"^(?:(?:phụ đề|phu de|dịch|biên dịch|người dịch|phim|timing|encode)\s*:"
     r"|(?:sub(?:bed)? by|translated by)\b)",
     re.IGNORECASE,
 )
@@ -19,10 +20,12 @@ _MUSIC = "♪♫♬"
 
 def _clean_line(line: str) -> str | None:
     line = line.strip()
-    if _CREDIT.match(line) or any(c in line for c in _MUSIC):
+    if any(c in line for c in _MUSIC):
         return None
     line = _ANNOT.sub(" ", line).strip()
     line = re.sub(r"^-+\s*", "", line)
+    if _CREDIT.match(line):
+        return None
     m = _SPEAKER.match(line)
     if m and m.group(1).isupper():
         line = m.group(2)
@@ -33,7 +36,7 @@ def _clean_line(line: str) -> str | None:
 
 
 def clean_text(text: str) -> str | None:
-    text = _TAGS.sub("", text)
+    text = _TAGS.sub("", unicodedata.normalize("NFC", text))
     lines = (_clean_line(raw) for raw in text.splitlines())
     kept = [ln for ln in lines if ln]
     return " ".join(kept) if kept else None

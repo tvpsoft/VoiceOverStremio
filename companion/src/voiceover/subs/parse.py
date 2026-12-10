@@ -1,6 +1,7 @@
 """Parse srt/vtt/ass subtitle bytes into Cue objects."""
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 
 import pysubs2
@@ -34,7 +35,7 @@ def _format_from_hint(filename_hint: str) -> str | None:
 
 
 def parse_subtitles(data: bytes, filename_hint: str = "") -> list[Cue]:
-    text = _decode(data)
+    text = unicodedata.normalize("NFC", _decode(data))
     try:
         subs = pysubs2.SSAFile.from_string(text)  # detect format from content
     except Exception:
