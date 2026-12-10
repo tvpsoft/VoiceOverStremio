@@ -184,3 +184,132 @@ def test_reopen_failure_retries_next_poll():
     assert env.streams[-1].samplerate == 24000
     assert out.device_name() == "AirPods"
     out.close()
+
+
+class FakeClock:
+    def __init__(self, t=100.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+def test_busy_remaining_bounded_by_wall_clock_when_callback_stalls():
+    clock = FakeClock()
+    env = Env()
+    out = VoiceOutput(Config(), stream_factory=env.factory, device_query=env.query,
+                      monitor_interval=0, monotonic_fn=clock)
+    out.play(tone(1.0))
+    assert out.busy_remaining() == pytest.approx(1.0, abs=0.01)
+    clock.t += 0.4  # callback never runs (stalled device)
+    assert out.busy_remaining() == pytest.approx(0.6, abs=0.01)
+    clock.t += 1.0
+    assert out.busy_remaining() == 0.0
+    out.close()
+
+
+class Watched(Env):
+    """CoreAudio default-output name + PortAudio re-init are injected."""
+
+    def __init__(self):
+        super().__init__("Speakers", 48000.0)
+        self.watch = "Speakers"
+        self.reinits = 0
+
+    def watch_fn(self):
+        return self.watch
+
+    def reinit(self):
+        self.reinits += 1
+
+
+def make_watched(cfg=None):
+    env = Watched()
+    out = VoiceOutput(cfg or Config(), stream_factory=env.factory, device_query=env.query,
+                      default_output_name=env.watch_fn, reinit=env.reinit, monitor_interval=0)
+    return out, env
+
+
+def test_coreaudio_default_change_reinitializes_portaudio():
+    out, env = make_watched(Config(device_offsets_ms={"AirPods": 180}))
+    assert env.reinits == 0 and len(env.streams) == 1
+    # PortAudio's cached default would still say Speakers; CoreAudio sees AirPods
+    env.watch = "AirPods"
+    order = []
+    env.streams[0].close = lambda: order.append("close")
+    real_reinit = env.reinit
+    env.reinit = lambda: (order.append("reinit"), real_reinit())
+    out._reinit = env.reinit
+    env.device = ("AirPods", 24000.0)  # what PortAudio reports after re-init
+    out._check_device()
+    assert order == ["close", "reinit"]
+    assert len(env.streams) == 2 and env.streams[1].samplerate == 24000
+    assert out.device_name() == "AirPods"
+    assert out.latency_s() == pytest.approx(0.05 + 0.18)
+    out._check_device()  # unchanged -> nothing
+    assert len(env.streams) == 2 and env.reinits == 1
+    out.close()
+
+
+def test_coreaudio_lookup_failure_falls_back_to_portaudio_query():
+    out, env = make_watched()
+    env.watch = None  # ctypes lookup failed
+    env.device = ("AirPods", 24000.0)
+    out._check_device()
+    assert out.device_name() == "AirPods" and env.reinits == 0
+    out.close()
+
+
+def test_open_start_failure_closes_stream():
+    env = Env()
+
+    class Broken(FakeStream):
+        def start(self):
+            raise RuntimeError("start failed")
+
+    made = []
+
+    def factory(rate, cb):
+        s = Broken(rate, cb)
+        made.append(s)
+        return s
+
+    out = VoiceOutput(Config(), stream_factory=factory, device_query=env.query, monitor_interval=0)
+    assert made and made[0].closed
+    assert out.play(tone(0.1)) == 0.0
+    out.close()
+
+
+def test_device_swap_concurrent_with_latency_and_play_does_not_raise():
+    import threading
+
+    out, env = make(Config(device_offsets_ms={"AirPods": 180}))
+    errors = []
+    stop = threading.Event()
+
+    def hammer():
+        try:
+            while not stop.is_set():
+                out.latency_s()
+                out.play(tone(0.01))
+                out.busy_remaining()
+        except Exception as e:  # noqa: BLE001
+            errors.append(e)
+
+    t = threading.Thread(target=hammer)
+    t.start()
+    for i in range(300):
+        env.device = ("AirPods", 24000.0) if i % 2 else ("Speakers", 48000.0)
+        out._check_device()
+    stop.set()
+    t.join()
+    assert errors == []
+    out.close()
+
+
+def test_closed_output_does_not_install_new_stream():
+    out, env = make()
+    out.close()
+    env.device = ("AirPods", 24000.0)
+    out._check_device()
+    assert len(env.streams) == 1 and out.play(tone(0.1)) == 0.0
