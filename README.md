@@ -125,7 +125,7 @@ The same voice-over works for YouTube videos in the browser, through the **Voice
 
 One player at a time has the voice-over: the one that opened it last. IINA left open in the background does not disturb YouTube; pressing Play in IINA (after a pause) takes the voice-over back.
 
-**Firefox** (128 or later): open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and choose `browser-extension/src/manifest.json`. Firefox removes temporary add-ons when it quits; to keep it, sign `build/voiceover-youtube-<version>.zip` as an unlisted add-on on [addons.mozilla.org](https://addons.mozilla.org/developers/).
+**Firefox** (128 or later): open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and choose `browser-extension/src/manifest.json`. Then click the extension's icon and press **Cho phép truy cập YouTube và app** (Firefox does not grant site access by itself), and reload the YouTube tab. Firefox removes temporary add-ons when it quits; to keep it, sign `build/voiceover-youtube-<version>.zip` as an unlisted add-on on [addons.mozilla.org](https://addons.mozilla.org/developers/).
 
 The extension only talks to `127.0.0.1:47811` on your Mac; the subtitles come from YouTube itself.
 

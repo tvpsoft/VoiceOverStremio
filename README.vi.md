@@ -123,7 +123,7 @@ Giọng thuyết minh dùng được cả cho video YouTube trên trình duyệt
 
 Mỗi lúc chỉ một trình phát có thuyết minh: trình phát mở sau cùng. IINA để mở ở nền không làm phiền YouTube; bấm phát trong IINA (sau khi tạm dừng) sẽ lấy lại thuyết minh.
 
-**Firefox** (bản 128 trở lên): mở `about:debugging#/runtime/this-firefox`, bấm **Load Temporary Add-on…** và chọn `browser-extension/src/manifest.json`. Firefox gỡ tiện ích tạm khi thoát; muốn giữ lâu dài thì ký file `build/voiceover-youtube-<phiên bản>.zip` dạng unlisted trên [addons.mozilla.org](https://addons.mozilla.org/developers/).
+**Firefox** (bản 128 trở lên): mở `about:debugging#/runtime/this-firefox`, bấm **Load Temporary Add-on…** và chọn `browser-extension/src/manifest.json`. Sau đó bấm biểu tượng tiện ích, bấm **Cho phép truy cập YouTube và app** (Firefox không tự cấp quyền truy cập trang), rồi tải lại tab YouTube. Firefox gỡ tiện ích tạm khi thoát; muốn giữ lâu dài thì ký file `build/voiceover-youtube-<phiên bản>.zip` dạng unlisted trên [addons.mozilla.org](https://addons.mozilla.org/developers/).
 
 Tiện ích chỉ nói chuyện với `127.0.0.1:47811` trên máy Mac; phụ đề lấy từ chính YouTube.
 
