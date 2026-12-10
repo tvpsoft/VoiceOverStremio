@@ -58,3 +58,63 @@ def test_make_engine_falls_back(monkeypatch):
 def test_vieneu_engine_real():
     eng = engine_mod.VieNeuEngine(Config().voice, Config().tts_model)
     assert eng.synthesize("Xin chào").duration > 0.3
+
+
+class _Overlap:
+    def __init__(self):
+        import threading
+
+        self.active = 0
+        self.max_active = 0
+        self._lock = threading.Lock()
+
+    def run(self):
+        import time
+
+        with self._lock:
+            self.active += 1
+            self.max_active = max(self.max_active, self.active)
+        time.sleep(0.05)
+        with self._lock:
+            self.active -= 1
+
+
+def _run_two(fn):
+    import threading
+
+    threads = [threading.Thread(target=fn) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+
+def test_vieneu_synthesize_calls_never_overlap(monkeypatch):
+    import sys
+    import types
+
+    ov = _Overlap()
+
+    class FakeVieneu:
+        sample_rate = 16000
+
+        def __init__(self, mode):
+            pass
+
+        def infer(self, text, voice):
+            ov.run()
+            return np.zeros(160, dtype=np.float32)
+
+    monkeypatch.setitem(sys.modules, "vieneu", types.SimpleNamespace(Vieneu=FakeVieneu))
+    eng = engine_mod.VieNeuEngine("v", "m")
+    _run_two(lambda: eng.synthesize("x"))
+    assert ov.max_active == 1
+
+
+def test_say_synthesize_calls_never_overlap(monkeypatch):
+    ov = _Overlap()
+    monkeypatch.setattr(engine_mod.subprocess, "run", lambda *a, **k: ov.run())
+    monkeypatch.setattr(engine_mod.sf, "read", lambda *a, **k: (np.zeros((160, 1), dtype=np.float32), 16000))
+    eng = SayEngine()
+    _run_two(lambda: eng.synthesize("x"))
+    assert ov.max_active == 1

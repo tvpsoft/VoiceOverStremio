@@ -84,13 +84,23 @@ class Generator:
                 log.exception("generator loop error")
                 self._wake.wait(0.5)
 
+    def _cached(self, i: int) -> Clip | None:
+        try:
+            return self._cache.get(self._sha, self._engine.name, i)
+        except Exception as e:  # noqa: BLE001 - unreadable cache entry: synthesize instead
+            log.warning("cache read for cue %d failed: %s", i, e)
+            return None
+
     def _produce(self, i: int) -> None:
         cue = self._cues[i]
         try:
-            raw = self._cache.get(self._sha, self._engine.name, i)
+            raw = self._cached(i)
             if raw is None:
                 raw = self._engine.synthesize(cue.text)
-                self._cache.put(self._sha, self._engine.name, i, raw)
+                try:
+                    self._cache.put(self._sha, self._engine.name, i, raw)
+                except Exception as e:  # noqa: BLE001 - disk cache is optional; keep the clip
+                    log.warning("cache write for cue %d failed: %s", i, e)
             fitted = fit_to_slot(raw, slot_for(self._cues, i), self._cfg.max_speedup)
         except Exception as e:  # noqa: BLE001 - skip this cue, keep going
             log.warning("cue %d failed (%s); skipping", i, e)

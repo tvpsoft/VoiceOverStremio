@@ -111,3 +111,29 @@ def test_engine_error_skips_cue_not_crash(gens, tmp_path):
     g.set_position(0.0)  # wake again; failed cue must not be retried
     time.sleep(0.05)
     assert eng.texts.count("c1") == 1
+
+
+class BrokenCache:
+    def __init__(self, get_fails=False, put_fails=False):
+        self.get_fails = get_fails
+        self.put_fails = put_fails
+
+    def get(self, *a):
+        if self.get_fails:
+            raise OSError("disk read")
+        return None
+
+    def put(self, *a):
+        if self.put_fails:
+            raise OSError("disk full")
+
+
+@pytest.mark.parametrize("cache", [BrokenCache(put_fails=True), BrokenCache(get_fails=True)])
+def test_cache_failure_keeps_synthesized_clip(gens, cache):
+    cues = make_cues([0])
+    eng = FakeEngine()
+    g = Generator(cues, "sha", eng, cache, Config())
+    gens.append(g)
+    g.start()
+    assert wait_until(lambda: g.get(0) is not None)
+    assert eng.texts == ["c0"]

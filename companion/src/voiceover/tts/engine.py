@@ -6,6 +6,7 @@ import logging
 import os
 import subprocess
 import tempfile
+import threading
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -40,9 +41,11 @@ class VieNeuEngine:
         self.voice = voice
         self.name = f"vieneu-{model}-{voice}"
         self._tts = Vieneu(mode=model)
+        self._lock = threading.Lock()  # one model: a slow-to-stop old generator must not overlap
 
     def synthesize(self, text: str) -> Clip:
-        audio = self._tts.infer(text, voice=self.voice)
+        with self._lock:
+            audio = self._tts.infer(text, voice=self.voice)
         samples = np.asarray(audio, dtype=np.float32).reshape(-1)
         return Clip(samples, int(self._tts.sample_rate))
 
@@ -51,8 +54,13 @@ class SayEngine:
     def __init__(self, voice: str = "Linh") -> None:
         self.voice = voice
         self.name = f"say-{voice}"
+        self._lock = threading.Lock()
 
     def synthesize(self, text: str) -> Clip:
+        with self._lock:
+            return self._synthesize(text)
+
+    def _synthesize(self, text: str) -> Clip:
         fd, path = tempfile.mkstemp(suffix=".aiff")
         os.close(fd)
         try:
