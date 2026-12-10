@@ -12,6 +12,7 @@ function createDucker(opts) {
   var schedule = opts.schedule || function (fn, ms) { return setTimeout(fn, ms); };
 
   var ducked = false;
+  var restoring = false;
   var base = null;
   var gen = 0;
   var recent = []; // values we set ourselves, to ignore echoes
@@ -22,13 +23,20 @@ function createDucker(opts) {
     setVolume(v);
   }
 
-  function rampTo(target) {
+  function finite(x) {
+    return typeof x === "number" && isFinite(x);
+  }
+
+  // restoring: an un-duck ramp is still pending; base must be retained.
+  function rampTo(target, isRestore) {
     var myGen = ++gen;
     var start = getVolume();
+    if (!finite(start)) start = target;
     function step(i) {
       if (gen !== myGen) return;
       set(round1(start + ((target - start) * i) / steps));
       if (i < steps) schedule(function () { step(i + 1); }, stepMs);
+      else if (isRestore) restoring = false;
     }
     step(1);
   }
@@ -37,20 +45,27 @@ function createDucker(opts) {
     update: function (speaking) {
       if (speaking) {
         if (ducked) return;
-        base = getVolume();
+        if (!restoring) {
+          var v = getVolume();
+          if (!finite(v)) return;
+          base = v;
+        }
+        restoring = false;
         ducked = true;
-        rampTo(round1(base * ratio));
+        rampTo(round1(base * ratio), false);
       } else {
         if (!ducked) return;
         ducked = false;
-        rampTo(base);
+        restoring = true;
+        rampTo(base, true);
       }
     },
     restore: function () {
-      if (!ducked) return;
+      if (!ducked && !restoring) return;
       ducked = false;
+      restoring = false;
       gen++;
-      set(base);
+      if (finite(base)) set(base);
     },
     onUserVolume: function (v) {
       for (var i = 0; i < recent.length; i++) {

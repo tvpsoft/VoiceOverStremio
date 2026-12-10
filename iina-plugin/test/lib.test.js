@@ -100,3 +100,52 @@ test("reporter shows osd once", () => {
   r.ok(); r.fail();
   assert.strictEqual(msgs.length, 2);
 });
+
+function queued(s) {
+  const queue = [];
+  const d = lib.createDucker({ getVolume: s.getVolume, setVolume: s.setVolume, schedule: (fn) => queue.push(fn) });
+  return { d, queue, drain: () => { while (queue.length) queue.shift()(); } };
+}
+
+test("re-duck during un-duck ramp keeps original base", () => {
+  const s = makeVol(80);
+  const { d, queue, drain } = queued(s);
+  d.update(true); drain();
+  d.update(false);
+  queue.shift()();
+  d.update(true); drain();
+  d.update(false); drain();
+  assert.strictEqual(s.v, 80);
+});
+
+test("non-finite volume never reaches setVolume", () => {
+  const sets = [];
+  const d = lib.createDucker({ getVolume: () => undefined, setVolume: (v) => sets.push(v), schedule: sync });
+  d.update(true); d.update(false); d.restore();
+  assert.deepStrictEqual(sets, []);
+});
+
+test("restore mid duck ramp sets base, no further sets", () => {
+  const s = makeVol(80);
+  const { d, queue, drain } = queued(s);
+  d.update(true);
+  queue.shift()();
+  d.restore();
+  const n = s.sets.length;
+  drain();
+  assert.strictEqual(s.v, 80);
+  assert.strictEqual(s.sets.length, n);
+});
+
+test("restore mid un-duck ramp sets base", () => {
+  const s = makeVol(80);
+  const { d, queue, drain } = queued(s);
+  d.update(true); drain();
+  d.update(false);
+  queue.shift()();
+  d.restore();
+  const n = s.sets.length;
+  drain();
+  assert.strictEqual(s.v, 80);
+  assert.strictEqual(s.sets.length, n);
+});
