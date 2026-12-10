@@ -106,6 +106,9 @@ def run_menubar(verbose: bool = False) -> int:
     # reach the Python process it execs).
     NSApplication.sharedApplication().setActivationPolicy_(1)  # Accessory
 
+    from Foundation import NSBundle
+
+    log.info("menu bar app starting (bundle %s)", NSBundle.mainBundle().bundleIdentifier())
     cfg = _load_config()
     companion: Companion | None = None
     error: str | None = None

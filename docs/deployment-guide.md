@@ -12,7 +12,7 @@ Script kiểm tra macOS, `uv`, `/Applications/IINA.app` (cảnh báo nếu < 1.4
 Sau cài: Stremio -> Settings -> Player -> External player = IINA; khởi động lại IINA.
 
 ## Chạy
-`install.sh` tạo `/Applications/VoiceOver Stremio.app` (`scripts/make-app.sh`): chạy `voiceover-companion menubar` (biểu tượng thanh menu, log ở `~/Library/Logs/VoiceOverStremio/companion.log`). Plugin mở app khi phát phim, không có app thì chạy `voiceover-companion serve`. Chạy tay: `voiceover-companion serve -v`. Kiểm tra: `curl 127.0.0.1:47811/health`. Lần đầu tải model VieNeu (~30 s).
+`install.sh` tạo `/Applications/VoiceOver Stremio.app` (`scripts/make-app.sh`, cần clang: biên dịch `macos-app/launcher.c` nhúng Python của uv tool, để biểu tượng thanh menu thuộc về app): chạy `voiceover-companion menubar` (biểu tượng thanh menu, log ở `~/Library/Logs/VoiceOverStremio/companion.log`). Plugin mở app khi phát phim, không có app thì chạy `voiceover-companion serve`. Chạy tay: `voiceover-companion serve -v`. Kiểm tra: `curl 127.0.0.1:47811/health`. Lần đầu tải model VieNeu (~30 s).
 
 ## Cập nhật / gỡ
 - Cập nhật: `git pull && scripts/install.sh [--dev]`.
