@@ -1,55 +1,91 @@
 package com.tvpsoft.voiceover
 
+import android.Manifest
 import android.app.Activity
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
-import android.media.AudioManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings as SystemSettings
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import android.util.Log
+import android.view.View
 import android.widget.Button
-import java.util.Locale
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import androidx.core.app.NotificationManagerCompat
 
-/** Temporary spike screen: one button that speaks Vietnamese while holding duck focus. */
+/** The one screen: setup (access, voice), on/off, speech rate, try the voice. */
 class MainActivity : Activity() {
-    private var tts: TextToSpeech? = null
-    private val vi = Locale("vi", "VN")
+    private lateinit var status: TextView
+    private val onStatus: (String) -> Unit = { runOnUiThread { refresh() } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val am = getSystemService(AudioManager::class.java)
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-        val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            .setAudioAttributes(attrs).build()
-        tts = TextToSpeech(this) { status ->
-            val t = tts ?: return@TextToSpeech
-            Log.i(TAG, "tts init $status, vi available=${t.isLanguageAvailable(vi)}")
-            t.language = vi
-            t.setAudioAttributes(attrs)
-            t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String?) {}
-                override fun onDone(id: String?) { am.abandonAudioFocusRequest(focus); Log.i(TAG, "spoken") }
-                @Deprecated("Deprecated in Java")
-                override fun onError(id: String?) { am.abandonAudioFocusRequest(focus) }
+        Hub.init(this)
+        setContentView(R.layout.activity_main)
+        status = findViewById(R.id.status)
+        val settings = Hub.settings
+
+        findViewById<Switch>(R.id.enabled).apply {
+            isChecked = settings.enabled
+            setOnCheckedChangeListener { _, on ->
+                settings.enabled = on
+                if (!on) { Hub.stop(); VoiceOverService.stop(this@MainActivity) }
+            }
+        }
+        findViewById<Button>(R.id.grant).setOnClickListener {
+            startActivity(Intent(SystemSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        findViewById<Button>(R.id.installVoice).setOnClickListener {
+            startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
+        }
+        val label = findViewById<TextView>(R.id.rateLabel)
+        findViewById<SeekBar>(R.id.rate).apply {
+            progress = ((settings.rate - 0.8f) / 0.05f).toInt()
+            label.text = getString(R.string.rate_label, settings.rate)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, p: Int, fromUser: Boolean) {
+                    settings.rate = 0.8f + p * 0.05f
+                    label.text = getString(R.string.rate_label, settings.rate)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) {}
+                override fun onStopTrackingTouch(bar: SeekBar) {}
             })
         }
-        val button = Button(this).apply { text = getString(R.string.try_voice) }
-        button.setOnClickListener {
-            val r = am.requestAudioFocus(focus)
-            Log.i(TAG, "focus request -> $r")
-            tts?.speak(getString(R.string.sample_sentence), TextToSpeech.QUEUE_FLUSH, null, "try")
+        findViewById<Button>(R.id.tryVoice).setOnClickListener {
+            Hub.speaker.sample(getString(R.string.sample_sentence), settings.rate)
         }
-        setContentView(button)
-        // Spike: `am start -e delay 8000` speaks after a delay, so Stremio can be brought back first.
-        intent.getStringExtra("delay")?.toLongOrNull()?.let { d ->
-            button.postDelayed({ button.performClick() }, d)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
     }
 
-    override fun onDestroy() { tts?.shutdown(); super.onDestroy() }
+    override fun onResume() {
+        super.onResume()
+        Hub.addListener(onStatus)
+        refresh()
+        // The TTS engine reports its voices only after it has started.
+        status.postDelayed({ refresh() }, 1500)
+    }
 
-    companion object { const val TAG = "VoiceOver" }
+    override fun onPause() {
+        Hub.removeListener(onStatus)
+        super.onPause()
+    }
+
+    private fun refresh() {
+        val granted = packageName in NotificationManagerCompat.getEnabledListenerPackages(this)
+        val voice = !Hub.speaker.ready || Hub.speaker.hasVietnamese()
+        val show = { id: Int, on: Boolean -> findViewById<View>(id).visibility = if (on) View.VISIBLE else View.GONE }
+        show(R.id.grant, !granted)
+        show(R.id.grantHint, !granted)
+        show(R.id.installVoice, !voice)
+        status.text = when {
+            !granted -> getString(R.string.grant_hint)
+            !voice -> getString(R.string.no_voice)
+            else -> Hub.status.ifEmpty { getString(R.string.waiting) }
+        }
+    }
 }

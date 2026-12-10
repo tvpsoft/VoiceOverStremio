@@ -7,4 +7,11 @@
     <string name="pause">Tạm dừng</string>
     <string name="resume">Tiếp tục</string>
     <string name="waiting">Đang chờ Stremio phát phim</string>
+    <string name="enable">Bật thuyết minh</string>
+    <string name="grant">Cấp quyền đọc trình phát</string>
+    <string name="grant_hint">Bật "VoiceOver Stremio" trong danh sách Quyền truy cập thông báo, để app biết Stremio đang phát đến đâu.</string>
+    <string name="install_voice">Cài giọng tiếng Việt</string>
+    <string name="rate_label">Tốc độ đọc: %1$.2f×</string>
+    <string name="how_to">Mở Stremio và phát phim như thường. App tự tìm phụ đề tiếng Việt và đọc thuyết minh, tiếng phim tự nhỏ lại khi đọc. Không cần mở app này khi xem; dùng nút trên thông báo để tạm dừng thuyết minh.</string>
+    <string name="no_voice">Máy chưa có giọng tiếng Việt: bấm "Cài giọng tiếng Việt".</string>
 </resources>
