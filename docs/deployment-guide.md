@@ -7,7 +7,7 @@ Cài cục bộ trên Mac của người dùng, không có server.
 scripts/install.sh          # companion + build/VoiceOver.iinaplugin-<ver>.iinaplgz (vd -0.1.0), bấm đúp để cài
 scripts/install.sh --dev    # companion + symlink plugin
 ```
-Script kiểm tra macOS, `uv`, `/Applications/IINA.app` (cảnh báo nếu < 1.4), chạy `uv tool install --force ./companion` (-> `~/.local/bin/voiceover-companion`), build plugin (`scripts/build-plugin.sh`), rồi link (dev) hoặc `iina-plugin pack` (chạy từ build/, in đường dẫn .iinaplgz). Không tự khởi động companion.
+Script kiểm tra macOS, `uv`, `/Applications/IINA.app` (cảnh báo nếu < 1.4), chạy `uv tool install --force --reinstall-package voiceover ./companion` (-> `~/.local/bin/voiceover-companion`), build plugin (`scripts/build-plugin.sh`), rồi link (dev) hoặc `iina-plugin pack` (chạy từ build/, in đường dẫn .iinaplgz). Không tự khởi động companion.
 
 Sau cài: Stremio -> Settings -> Player -> External player = IINA; khởi động lại IINA.
 

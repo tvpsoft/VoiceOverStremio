@@ -24,7 +24,7 @@ if [ "${IINA_MAJOR:-0}" -lt 1 ] 2>/dev/null || { [ "${IINA_MAJOR:-0}" -eq 1 ] &&
 fi
 
 echo "==> Cài companion"
-uv tool install --force "$ROOT/companion"
+uv tool install --force --reinstall-package voiceover "$ROOT/companion"
 
 echo "==> Build plugin"
 "$ROOT/scripts/build-plugin.sh"
