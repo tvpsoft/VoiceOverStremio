@@ -21,6 +21,7 @@
 
 ## 0.3.0 — 2026-12-10
 
+- Release `v0.3.0`: browser extension `voiceover-youtube-0.3.7.zip` and IINA plugin `VoiceOver.iinaplugin-0.3.0.iinaplgz`.
 - **YouTube in Chrome and Firefox**: browser extension `browser-extension/` reads YouTube's Vietnamese subtitles, or YouTube's auto-translation to Vietnamese, with the same voice and ducking; skips ads, follows in-page navigation, one tab at a time. / Thuyết minh video YouTube trên Chrome và Firefox.
 - `/session` accepts `cues` from the player and requires a JSON content type.
 - TED-style "Translator:/Reviewer:" credit lines are not read.

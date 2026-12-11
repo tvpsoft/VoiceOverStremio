@@ -114,16 +114,18 @@ Giọng thuyết minh dùng được cả cho video YouTube trên trình duyệt
 - Tiếng video nhỏ đi khi giọng đọc nói. Gặp quảng cáo thì giọng đọc chờ video chính.
 - Bảng nhỏ của tiện ích bật/tắt thuyết minh. Giọng đọc chọn ở app trên thanh menu.
 
+Lấy tiện ích từ thư mục dự án (`browser-extension/src`, sau khi cài nhanh), hoặc tải **[voiceover-youtube-0.3.7.zip](https://github.com/tvpsoft/VoiceOverStremio/releases/download/v0.3.0/voiceover-youtube-0.3.7.zip)** trong [bản phát hành v0.3.0](https://github.com/tvpsoft/VoiceOverStremio/releases/tag/v0.3.0) rồi giải nén vào một thư mục để dùng lâu dài.
+
 **Chrome** (hoặc Edge, Brave, Arc):
 
 1. Mở `chrome://extensions`, bật **Developer mode** (góc trên bên phải).
-2. Bấm **Load unpacked**, chọn thư mục `browser-extension/src` trong dự án (sau khi cài nhanh là `~/VoiceOverStremio/browser-extension/src`).
+2. Bấm **Load unpacked**, chọn thư mục `browser-extension/src` trong dự án (sau khi cài nhanh là `~/VoiceOverStremio/browser-extension/src`), hoặc thư mục vừa giải nén.
 3. Trong **Details** của tiện ích, mục **Site access**: bật cả `https://www.youtube.com/*` lẫn `http://127.0.0.1:47811/*` (công tắc màu sáng là đang bật).
 4. Mở một video YouTube. Góc video hiện thông báo đang dùng phụ đề nào.
 
 Mỗi lúc chỉ một trình phát có thuyết minh: trình phát mở sau cùng. IINA để mở ở nền không làm phiền YouTube; bấm phát trong IINA (sau khi tạm dừng) sẽ lấy lại thuyết minh.
 
-**Firefox** (bản 128 trở lên): mở `about:debugging#/runtime/this-firefox`, bấm **Load Temporary Add-on…** và chọn `browser-extension/src/manifest.json`. Sau đó bấm biểu tượng tiện ích, bấm **Cho phép truy cập YouTube và app** (Firefox không tự cấp quyền truy cập trang), rồi tải lại tab YouTube. Firefox gỡ tiện ích tạm khi thoát; muốn giữ lâu dài thì ký file `build/voiceover-youtube-<phiên bản>.zip` dạng unlisted trên [addons.mozilla.org](https://addons.mozilla.org/developers/).
+**Firefox** (bản 128 trở lên): mở `about:debugging#/runtime/this-firefox`, bấm **Load Temporary Add-on…** và chọn `browser-extension/src/manifest.json` (hoặc chọn thẳng file `.zip` đã tải). Sau đó bấm biểu tượng tiện ích, bấm **Cho phép truy cập YouTube và app** (Firefox không tự cấp quyền truy cập trang), rồi tải lại tab YouTube. Firefox gỡ tiện ích tạm khi thoát; muốn giữ lâu dài thì ký file `build/voiceover-youtube-<phiên bản>.zip` dạng unlisted trên [addons.mozilla.org](https://addons.mozilla.org/developers/).
 
 Tiện ích chỉ nói chuyện với `127.0.0.1:47811` trên máy Mac; phụ đề lấy từ chính YouTube.
 

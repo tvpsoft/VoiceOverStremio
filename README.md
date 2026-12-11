@@ -116,16 +116,18 @@ The same voice-over works for YouTube videos in the browser, through the **Voice
 - The video's sound is lowered while the voice speaks. Ads are skipped: the voice waits for the video.
 - The extension's pop-up turns the voice-over on or off. The voice is chosen in the menu bar app.
 
+Get the extension from the project folder (`browser-extension/src`, after the quick install), or download **[voiceover-youtube-0.3.7.zip](https://github.com/tvpsoft/VoiceOverStremio/releases/download/v0.3.0/voiceover-youtube-0.3.7.zip)** from the [v0.3.0 release](https://github.com/tvpsoft/VoiceOverStremio/releases/tag/v0.3.0) and unzip it into a folder you keep.
+
 **Chrome** (or Edge, Brave, Arc):
 
 1. Open `chrome://extensions` and switch on **Developer mode** (top right).
-2. Click **Load unpacked** and choose the `browser-extension/src` folder in the project (`~/VoiceOverStremio/browser-extension/src` after the quick install).
+2. Click **Load unpacked** and choose the `browser-extension/src` folder in the project (`~/VoiceOverStremio/browser-extension/src` after the quick install), or the unzipped folder.
 3. In the extension's **Details**, under **Site access**, make sure both `https://www.youtube.com/*` and `http://127.0.0.1:47811/*` are switched on.
 4. Open a YouTube video. A notice in the corner of the video shows which subtitle is read.
 
 One player at a time has the voice-over: the one that opened it last. IINA left open in the background does not disturb YouTube; pressing Play in IINA (after a pause) takes the voice-over back.
 
-**Firefox** (128 or later): open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and choose `browser-extension/src/manifest.json`. Then click the extension's icon and press **Cho phép truy cập YouTube và app** (Firefox does not grant site access by itself), and reload the YouTube tab. Firefox removes temporary add-ons when it quits; to keep it, sign `build/voiceover-youtube-<version>.zip` as an unlisted add-on on [addons.mozilla.org](https://addons.mozilla.org/developers/).
+**Firefox** (128 or later): open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and choose `browser-extension/src/manifest.json` (or the downloaded `.zip` itself). Then click the extension's icon and press **Cho phép truy cập YouTube và app** (Firefox does not grant site access by itself), and reload the YouTube tab. Firefox removes temporary add-ons when it quits; to keep it, sign `build/voiceover-youtube-<version>.zip` as an unlisted add-on on [addons.mozilla.org](https://addons.mozilla.org/developers/).
 
 The extension only talks to `127.0.0.1:47811` on your Mac; the subtitles come from YouTube itself.
 
