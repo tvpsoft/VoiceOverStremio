@@ -11,6 +11,7 @@
 - Playback speed: speech no longer overlaps at 1.5×/2×; a player reporting speed 0 no longer cuts lines.
 - "Thử giọng" while watching no longer stalls the voice-over; no leftover audio files after seeking.
 - App icon.
+- Tested on a real phone. APK on GitHub Releases (tag `android-v0.1.1`).
 
 ## Android 0.1.0 — 2026-12-10
 
